@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Shells — 2D Arc Formations</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0b0f12;
+      --content: #11181d;
+      --card: #151e24;
+      --border: #25343d;
+      --foreground: #e6f0ec;
+      --muted-foreground: #8fa6a0;
+      --primary: #2bb686;
+      --primary-foreground: #071510;
+      --error: #ef4444;
+    }
+    html, body {
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+    }
+    canvas { touch-action: none; }
+    input[type="range"] { accent-color: var(--primary); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto p-3 sm:p-4 space-y-3">
+
+    <!-- Header & Primary Controls -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">
+            Aether Shells — 2D Arc Formations
+          </h1>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            24-direction nematic medium · responsive edge coherence · drag on either panel to inject a momentum-only probe
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+          <a href="./index.html" class="font-sans px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)] transition">← 3D Shells</a>
+          <span id="stat-frame">frame 0</span>
+          <span id="stat-time">t = 0.000</span>
+          <span id="stat-fps">-- fps</span>
+        </div>
+      </div>
+
+      <!-- Action & View Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)] text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btn-play" class="px-2.5 py-1.5 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            Pause
+          </button>
+          <button id="btn-step" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
+            Step
+          </button>
+          <button id="btn-reset" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
+            Reset
+          </button>
+          <button id="btn-pulse" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
+            Send Pulse
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+            View
+            <select id="sel-view" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs">
+              <option value="0">Density (relative)</option>
+              <option value="1">Structure (φ)</option>
+              <option value="2">Elastic Stress</option>
+              <option value="3">Edge Coherence (w)</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+            Speed
+            <select id="sel-speed" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs">
+              <option value="1">1× / frame</option>
+              <option value="2" selected>2× / frame</option>
+              <option value="4">4× / frame</option>
+              <option value="8">8× / frame</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+            Grid
+            <select id="sel-grid" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs">
+              <option value="128" selected>Fine 128² (H=0.5)</option>
+              <option value="64">Economy 64² (H=1.0)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Banner (hidden unless WebGL2 fails) -->
+    <div id="error-box" class="hidden bg-[var(--card)] border border-[var(--error)] text-[var(--error)] rounded-lg p-3 text-xs font-mono whitespace-pre-wrap"></div>
+
+    <!-- Dual Simulation Canvas -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden">
+      <div class="grid grid-cols-2 border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
+        <div class="px-3 py-1.5 border-r border-[var(--border)] flex items-center justify-between">
+          <span>1 · Non-Parallel Arc Pair (Funnel)</span>
+          <span class="font-mono text-[var(--muted-foreground)] opacity-80">periodic 64×64</span>
+        </div>
+        <div class="px-3 py-1.5 flex items-center justify-between">
+          <span id="label-ring">2 · Full Circle Formation (14 Arcs)</span>
+          <span class="font-mono text-[var(--muted-foreground)] opacity-80">periodic 64×64</span>
+        </div>
+      </div>
+      <div class="relative w-full aspect-[2/1] bg-[#091010]">
+        <canvas id="glcanvas" class="w-full h-full block cursor-crosshair"></canvas>
+      </div>
+      <!-- Legend -->
+      <div class="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#144dcc"></span>
+            Below ref ρ
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#169768"></span>
+            Near ref ρ
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#eb3d21"></span>
+            Above ref ρ
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-0.5 inline-block" style="background:#f7fae0"></span>
+            Alignment axis
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-0.5 inline-block" style="background:#051716"></span>
+            Flow velocity
+          </span>
+        </div>
+        <span id="stat-backend" class="font-mono opacity-80">WebGL2 RGBA32F</span>
+      </div>
+    </div>
+
+    <!-- Physics & Geometry Controls -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+      <!-- Alignment & Physics -->
+      <div class="space-y-2">
+        <div class="font-medium text-[var(--foreground)]">Initial Seed & Edge Physics</div>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Seed axis</span>
+          <select id="sel-align" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs">
+            <option value="0" selected>Tangential (along arcs)</option>
+            <option value="1">Normal (across arcs)</option>
+            <option value="2">Vertical (original)</option>
+          </select>
+        </label>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
+          <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer">
+            <input id="chk-edge" type="checkbox" checked class="accent-[var(--primary)]" />
+            Responsive edge
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer">
+            <input id="chk-arrows" type="checkbox" checked class="accent-[var(--primary)]" />
+            Arrows
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer">
+            <input id="chk-bars" type="checkbox" checked class="accent-[var(--primary)]" />
+            Alignment bars
+          </label>
+        </div>
+      </div>
+
+      <!-- Funnel Geometry -->
+      <div class="space-y-2">
+        <div class="font-medium text-[var(--foreground)]">Panel 1 · Arc Pair Funnel</div>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Convergence angle</span>
+          <span class="flex items-center gap-2">
+            <input id="rng-funnel-angle" type="range" min="18" max="62" step="1" value="42" class="w-24" />
+            <span id="val-funnel-angle" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">42°</span>
+          </span>
+        </label>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Throat gap</span>
+          <span class="flex items-center gap-2">
+            <input id="rng-throat" type="range" min="4.5" max="11.0" step="0.5" value="6.5" class="w-24" />
+            <span id="val-throat" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">6.5</span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Circle Ring Geometry -->
+      <div class="space-y-2">
+        <div class="font-medium text-[var(--foreground)]">Panel 2 · Full Circle Ring</div>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Arc count</span>
+          <span class="flex items-center gap-2">
+            <input id="rng-vanes" type="range" min="8" max="18" step="1" value="14" class="w-24" />
+            <span id="val-vanes" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">14</span>
+          </span>
+        </label>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Vane swirl tilt</span>
+          <span class="flex items-center gap-2">
+            <input id="rng-tilt" type="range" min="0" max="28" step="1" value="14" class="w-24" />
+            <span id="val-tilt" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">14°</span>
+          </span>
+        </label>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+  (() => {
+    const canvas = document.getElementById('glcanvas');
+    const errorBox = document.getElementById('error-box');
+    const statFrame = document.getElementById('stat-frame');
+    const statTime = document.getElementById('stat-time');
+    const statFps = document.getElementById('stat-fps');
+    const statBackend = document.getElementById('stat-backend');
+    const labelRing = document.getElementById('label-ring');
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove('hidden');
+    }
+
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+    if (!gl) {
+      showError('WebGL2 is required to run this simulation, but could not be initialized.');
+      return;
+    }
+
+    const extFloat = gl.getExtension('EXT_color_buffer_float');
+    const extHalf = !extFloat ? gl.getExtension('EXT_color_buffer_half_float') : null;
+    if (!extFloat && !extHalf) {
+      showError('WebGL2 floating-point render targets (EXT_color_buffer_float) are not supported in this browser.');
+      return;
+    }
+    const useFloat32 = Boolean(extFloat);
+    const texInternalFormat = useFloat32 ? gl.RGBA32F : gl.RGBA16F;
+    const texType = useFloat32 ? gl.FLOAT : gl.HALF_FLOAT;
+    statBackend.textContent = useFloat32 ? 'WebGL2 RGBA32F' : 'WebGL2 RGBA16F';
+
+    // Simulation parameters (matching fXySRz.json)
+    const WORLD_SIZE = 64.0;
+    const VIEW_SPAN = 56.0; // Display [4, 60] x [4, 60] inside 64x64 periodic domain
+    const DT = 0.003;
+
+    const config = {
+      N: 128,
+      running: true,
+      speed: 2,
+      view: 0,
+      alignMode: 0,      // 0 = tangential, 1 = normal, 2 = vertical
+      responsiveEdge: true,
+      arrows: true,
+      bars: true,
+      funnelAngle: 42.0, // degrees
+      throatGap: 6.5,    // world units centerline-to-centerline
+      vaneCount: 14,
+      vaneTilt: 14.0,    // degrees counterclockwise
+    };
+
+    let frameCount = 0;
+    let pendingPulse = false;
+    let poke = { active: false, panel: 0, x: 0, y: 0, vx: 0, vy: 0 };
+
+    // Full-screen triangle vertex shader
+    const VS_SRC = `#version 300 es
+    void main() {
+      vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+      gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    }`;
+
+    // Shared GLSL header (constants, wrap, arc SDFs, initial fields)
+    const COMMON_GLSL = `
+    precision highp float;
+    precision highp int;
+
+    const float C = 4.0;
+    const float DT = 0.003;
+    const float uG = 18.0;
+    const float uYield = 8.0;
+    const float uDensity = 2.0;
+    const float uAlignment = 2.0;
+    const float WORLD = 64.0;
+    const float PI = 3.14159265359;
+
+    const vec2 E[24] = vec2[24](
+      vec2( 1.000000000000,  0.000000000000),
+      vec2( 0.965925826289,  0.258819045103),
+      vec2( 0.866025403784,  0.500000000000),
+      vec2( 0.707106781187,  0.707106781187),
+      vec2( 0.500000000000,  0.866025403784),
+      vec2( 0.258819045103,  0.965925826289),
+      vec2( 0.000000000000,  1.000000000000),
+      vec2(-0.258819045103,  0.965925826289),
+      vec2(-0.500000000000,  0.866025403784),
+      vec2(-0.707106781187,  0.707106781187),
+      vec2(-0.866025403784,  0.500000000000),
+      vec2(-0.965925826289,  0.258819045103),
+      vec2(-1.000000000000,  0.000000000000),
+      vec2(-0.965925826289, -0.258819045103),
+      vec2(-0.866025403784, -0.500000000000),
+      vec2(-0.707106781187, -0.707106781187),
+      vec2(-0.500000000000, -0.866025403784),
+      vec2(-0.258819045103, -0.965925826289),
+      vec2(-0.000000000000, -1.000000000000),
+      vec2( 0.258819045103, -0.965925826289),
+      vec2( 0.500000000000, -0.866025403784),
+      vec2( 0.707106781187, -0.707106781187),
+      vec2( 0.866025403784, -0.500000000000),
+      vec2( 0.965925826289, -0.258819045103)
+    );
+
+    const vec2 Q[24] = vec2[24](
+      vec2( 1.000000000000,  0.000000000000),
+      vec2( 0.866025403784,  0.500000000000),
+      vec2( 0.500000000000,  0.866025403784),
+      vec2( 0.000000000000,  1.000000000000),
+      vec2(-0.500000000000,  0.866025403784),
+      vec2(-0.866025403784,  0.500000000000),
+      vec2(-1.000000000000,  0.000000000000),
+      vec2(-0.866025403784, -0.500000000000),
+      vec2(-0.500000000000, -0.866025403784),
+      vec2(-0.000000000000, -1.000000000000),
+      vec2( 0.500000000000, -0.866025403784),
+      vec2( 0.866025403784, -0.500000000000),
+      vec2( 1.000000000000, -0.000000000000),
+      vec2( 0.866025403784,  0.500000000000),
+      vec2( 0.500000000000,  0.866025403784),
+      vec2( 0.000000000000,  1.000000000000),
+      vec2(-0.500000000000,  0.866025403784),
+      vec2(-0.866025403784,  0.500000000000),
+      vec2(-1.000000000000,  0.000000000000),
+      vec2(-0.866025403784, -0.500000000000),
+      vec2(-0.500000000000, -0.866025403784),
+      vec2(-0.000000000000, -1.000000000000),
+      vec2( 0.500000000000, -0.866025403784),
+      vec2( 0.866025403784, -0.500000000000)
+    );
+
+    uniform int uN;
+    uniform float uH;
+
+    ivec2 wrapCell(ivec2 p) {
+      return ((p % uN) + uN) % uN;
+    }
+
+    ivec2 panelTexel(int panel, ivec2 p) {
+      ivec2 wp = wrapCell(p);
+      return ivec2(panel * uN + wp.x, wp.y);
+    }
+
+    // Exact rounded circular arc SDF + local tangent nematic vector qTan = (cos 2*tan, sin 2*tan)
+    float sdRoundedArc(vec2 p, vec2 center, float radius, float midAngle, float halfSpan, float halfThick, out vec2 qTan) {
+      vec2 d = p - center;
+      float ca = cos(midAngle), sa = sin(midAngle);
+      float u =  d.x * ca + d.y * sa;
+      float v = -d.x * sa + d.y * ca;
+      float ang = atan(v, u);
+      float clampedAng = clamp(ang, -halfSpan, halfSpan);
+      float radialAng = midAngle + clampedAng;
+      // Tangent is radialAng + PI/2 => 2*tangent = 2*radialAng + PI => - (cos 2*rad, sin 2*rad)
+      qTan = vec2(-cos(2.0 * radialAng), -sin(2.0 * radialAng));
+
+      float av = abs(v);
+      vec2 sc = vec2(cos(halfSpan), sin(halfSpan));
+      float centerDist = (abs(ang) < halfSpan)
+        ? abs(length(d) - radius)
+        : length(vec2(u, av) - radius * sc);
+      return centerDist - halfThick;
+    }
+
+    // Geometry uniforms (used during initialization)
+    uniform int uAlignMode;
+    uniform float uFunnelAngleRad;
+    uniform float uThroatGap;
+    uniform int uVaneCount;
+    uniform float uVaneTiltRad;
+
+    void evaluateGeometry(int panel, vec2 p, out float phi, out vec2 qAxis) {
+      float bestD = 1e9;
+      vec2 bestQ = vec2(-1.0, 0.0);
+      float feather = 0.52;
+
+      if (panel == 0) {
+        // Panel 0: Non-parallel converging arc pair forming a curved funnel
+        float rArc = 14.2;
+        float halfSpan = radians(46.0);
+        float halfThick = 1.10;
+        feather = 0.55;
+
+        // Top arc: concave down, centered horizontally, right tip defines top of funnel throat
+        float mid1 = radians(90.0);
+        vec2 c1 = vec2(32.0, 29.8);
+        float tipAng1 = mid1 - halfSpan;
+        vec2 rightTip1 = c1 + rArc * vec2(cos(tipAng1), sin(tipAng1));
+
+        // Bottom arc: rotated CCW by uFunnelAngleRad, right tip sits uThroatGap below top arc's right tip
+        float mid2 = mid1 + uFunnelAngleRad;
+        float tipAng2 = mid2 - halfSpan;
+        vec2 rightTip2 = rightTip1 - vec2(0.0, uThroatGap);
+        vec2 c2 = rightTip2 - rArc * vec2(cos(tipAng2), sin(tipAng2));
+
+        // Re-center both arcs nicely around (32, 32)
+        vec2 leftTip1 = c1 + rArc * vec2(cos(mid1 + halfSpan), sin(mid1 + halfSpan));
+        vec2 leftTip2 = c2 + rArc * vec2(cos(mid2 + halfSpan), sin(mid2 + halfSpan));
+        vec2 bboxMin = min(min(leftTip1, rightTip1), min(leftTip2, rightTip2));
+        vec2 bboxMax = max(max(c1 + vec2(0.0, rArc), rightTip1), max(leftTip2, rightTip2));
+        vec2 shift = vec2(32.0, 32.0) - 0.5 * (bboxMin + bboxMax);
+        c1 += shift;
+        c2 += shift;
+
+        vec2 q1, q2;
+        float d1 = sdRoundedArc(p, c1, rArc, mid1, halfSpan, halfThick, q1);
+        float d2 = sdRoundedArc(p, c2, rArc, mid2, halfSpan, halfThick, q2);
+        if (d1 < d2) {
+          bestD = d1; bestQ = q1;
+        } else {
+          bestD = d2; bestQ = q2;
+        }
+      } else {
+        // Panel 1: Full circular formation of N curved vane arcs (chiral swirl funnels)
+        vec2 O = vec2(32.0, 32.0);
+        float rIn = 10.6;
+        float rOut = 21.0;
+        float halfSpan = radians(49.0);
+        float halfThick = 0.72;
+        feather = 0.46;
+
+        float stepAng = 2.0 * PI / float(uVaneCount);
+        for (int i = 0; i < 20; i++) {
+          if (i >= uVaneCount) break;
+          float a = float(i) * stepAng + 0.14;
+          vec2 pIn  = O + rIn  * vec2(cos(a), sin(a));
+          vec2 pOut = O + rOut * vec2(cos(a + uVaneTiltRad), sin(a + uVaneTiltRad));
+          vec2 chord = pOut - pIn;
+          float chordLen = length(chord);
+          vec2 uDir = chord / chordLen;
+          // Counterclockwise normal
+          vec2 nLeft = vec2(-uDir.y, uDir.x);
+
+          float rArc = (0.5 * chordLen) / sin(halfSpan);
+          float dCenter = rArc * cos(halfSpan);
+          // Center of curvature on CCW side => arc belly bows CW (matches reference circle)
+          vec2 center = 0.5 * (pIn + pOut) + dCenter * nLeft;
+          float midAngle = atan(-nLeft.y, -nLeft.x);
+
+          vec2 qTmp;
+          float di = sdRoundedArc(p, center, rArc, midAngle, halfSpan, halfThick, qTmp);
+          if (di < bestD) {
+            bestD = di;
+            bestQ = qTmp;
+          }
+        }
+      }
+
+      phi = 1.0 - smoothstep(-feather, feather, bestD);
+      if (uAlignMode == 0) {
+        qAxis = bestQ;
+      } else if (uAlignMode == 1) {
+        qAxis = -bestQ;
+      } else {
+        qAxis = vec2(-1.0, 0.0);
+      }
+    }
+
+    vec4 initialPopPack(int panel, ivec2 cell, int pack) {
+      float phi;
+      vec2 qAxis;
+      evaluateGeometry(panel, (vec2(cell) + 0.5) * uH, phi, qAxis);
+      float rho = 1.0 + (uDensity - 1.0) * phi;
+      vec4 o;
+      for (int j = 0; j < 4; j++) {
+        o[j] = rho * (1.0 + 2.0 * 0.15 * phi * dot(qAxis, Q[pack * 4 + j])) / 24.0;
+      }
+      return o;
+    }
+    `;
+
+    // =========================================================================
+    // INIT SHADERS
+    // =========================================================================
+
+    // Init A: writes initial (phi, prestress.x, prestress.y, coherence=1)
+    const FS_INIT_A = `#version 300 es
+    ${COMMON_GLSL}
+    out vec4 outState;
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+      float phi;
+      vec2 qAxis;
+      evaluateGeometry(panel, (vec2(p) + 0.5) * uH, phi, qAxis);
+      float rho = 1.0 + (uDensity - 1.0) * phi;
+      // Prestress balances seeded nematic pressure anisotropy to leading order
+      outState = vec4(phi, 8.0 * rho * 0.15 * qAxis, 1.0);
+    }`;
+
+    // Init D1: writes initial packs 0..3
+    const FS_INIT_D1 = `#version 300 es
+    ${COMMON_GLSL}
+    layout(location=0) out vec4 o0;
+    layout(location=1) out vec4 o1;
+    layout(location=2) out vec4 o2;
+    layout(location=3) out vec4 o3;
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+      o0 = initialPopPack(panel, p, 0);
+      o1 = initialPopPack(panel, p, 1);
+      o2 = initialPopPack(panel, p, 2);
+      o3 = initialPopPack(panel, p, 3);
+    }`;
+
+    // Init D2: writes initial packs 4..5
+    const FS_INIT_D2 = `#version 300 es
+    ${COMMON_GLSL}
+    layout(location=0) out vec4 o4;
+    layout(location=1) out vec4 o5;
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+      o4 = initialPopPack(panel, p, 4);
+      o5 = initialPopPack(panel, p, 5);
+    }`;
+
+    // =========================================================================
+    // PASS A: Structure, Elastic Stress & Responsive Edge Coherence
+    // =========================================================================
+    const FS_PASS_A = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uStatePrev;
+    uniform sampler2D uMomPrev;
+    uniform sampler2D uPop0;
+    uniform sampler2D uPop1;
+    uniform sampler2D uPop2;
+    uniform sampler2D uPop3;
+    uniform sampler2D uPop4;
+    uniform sampler2D uPop5;
+    uniform float uEdge;
+
+    out vec4 outState;
+
+    vec4 readState(int panel, ivec2 p) {
+      return texelFetch(uStatePrev, panelTexel(panel, p), 0);
+    }
+    vec4 readMom(int panel, ivec2 p) {
+      return texelFetch(uMomPrev, panelTexel(panel, p), 0);
+    }
+    vec4 readPop(int panel, ivec2 p, int k) {
+      ivec2 tc = panelTexel(panel, p);
+      if (k == 0) return texelFetch(uPop0, tc, 0);
+      if (k == 1) return texelFetch(uPop1, tc, 0);
+      if (k == 2) return texelFetch(uPop2, tc, 0);
+      if (k == 3) return texelFetch(uPop3, tc, 0);
+      if (k == 4) return texelFetch(uPop4, tc, 0);
+      return texelFetch(uPop5, tc, 0);
+    }
+    float edgeWeight(int panel, ivec2 p) {
+      vec2 g = vec2(
+        readState(panel, p + ivec2(1, 0)).x - readState(panel, p - ivec2(1, 0)).x,
+        readState(panel, p + ivec2(0, 1)).x - readState(panel, p - ivec2(0, 1)).x
+      ) / (2.0 * uH);
+      return clamp(2.0 * uH * length(g), 0.0, 1.0);
+    }
+    vec4 interpState(int panel, vec2 x) {
+      ivec2 p = ivec2(floor(x));
+      vec2 t = fract(x);
+      return mix(
+        mix(readState(panel, p), readState(panel, p + ivec2(1, 0)), t.x),
+        mix(readState(panel, p + ivec2(0, 1)), readState(panel, p + ivec2(1, 1)), t.x),
+        t.y
+      );
+    }
+
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+
+      vec4 m = readMom(panel, p);
+      vec4 s = interpState(panel, vec2(p) - DT * m.yz / uH);
+
+      vec2 dx = (readMom(panel, p + ivec2(1, 0)).yz - readMom(panel, p - ivec2(1, 0)).yz) / (2.0 * uH);
+      vec2 dy = (readMom(panel, p + ivec2(0, 1)).yz - readMom(panel, p - ivec2(0, 1)).yz) / (2.0 * uH);
+
+      float phi = clamp(s.x, 0.0, 1.0);
+      float spin = 0.5 * (dx.y - dy.x);
+      float edge = edgeWeight(panel, p);
+      float coherence = clamp(s.w, 0.0, 1.0);
+
+      if (uEdge > 0.5) {
+        float rho = 0.0;
+        vec2 axis = vec2(0.0);
+        float incoming = 0.0;
+        vec2 incomingQ = vec2(0.0);
+
+        for (int k = 0; k < 6; k++) {
+          vec4 fc0 = readPop(panel, p, k);
+          vec4 fxm = readPop(panel, p - ivec2(1, 0), k);
+          vec4 fxp = readPop(panel, p + ivec2(1, 0), k);
+          vec4 fym = readPop(panel, p - ivec2(0, 1), k);
+          vec4 fyp = readPop(panel, p + ivec2(0, 1), k);
+          for (int j = 0; j < 4; j++) {
+            int n = 4 * k + j;
+            vec2 e = E[n];
+            rho += fc0[j];
+            axis += fc0[j] * Q[n];
+            float fx = e.x > 0.0 ? fxm[j] : (e.x < 0.0 ? fxp[j] : 0.0);
+            float fy = e.y > 0.0 ? fym[j] : (e.y < 0.0 ? fyp[j] : 0.0);
+            float fIn = abs(e.x) * fx + abs(e.y) * fy;
+            incoming += fIn;
+            incomingQ += fIn * Q[n];
+          }
+        }
+        axis /= max(rho, 1e-12);
+        incomingQ /= max(incoming, 1e-8);
+
+        float agreement = clamp(dot(incomingQ, axis) / (max(length(axis), 0.03) * 0.15), 0.0, 1.0);
+        float packed = clamp((rho - 1.0) / max(uDensity - 1.0, 0.1), 0.0, 1.0);
+        float compression = max(0.0, -dx.x - dy.y);
+        float shear = length(vec2(dx.x - dy.y, dx.y + dy.x));
+
+        float reinforce = 2.0 * packed * agreement * (1.0 + compression);
+        float disrupt = 2.0 * (1.0 - agreement) * (1.0 + compression) + shear;
+        float rate = reinforce + disrupt;
+        float equilibrium = reinforce / max(rate, 1e-8);
+        coherence = mix(coherence, equilibrium, 1.0 - exp(-DT * edge * rate));
+      }
+
+      float rigidity = uEdge > 0.5 ? mix(1.0, coherence, edge) : 1.0;
+      vec2 trial = s.yz + DT * (uG * phi * rigidity * vec2(dx.x - dy.y, dy.x + dx.y) + 2.0 * spin * vec2(-s.z, s.y));
+      if (uEdge > 0.5) {
+        trial *= exp(-DT * 3.0 * edge * (1.0 - coherence));
+      }
+
+      float magnitude = length(trial);
+      float excess = max(0.0, magnitude - uYield);
+      float fraction = 1.0 - exp(-DT * 7.0 * excess / max(uYield, 0.1));
+      trial *= 1.0 - fraction;
+
+      float damage = DT * 0.10 * excess * phi;
+      phi = max(0.0, phi - damage);
+
+      outState = vec4(phi, trial, coherence);
+    }`;
+
+    // =========================================================================
+    // PASS B1 & B2: Upwind Transport of 24 Directional Populations
+    // =========================================================================
+    const TRANSPORT_HELPER = `
+    vec4 advectPack(sampler2D tex, int panel, ivec2 p, int pack) {
+      vec4 f = texelFetch(tex, panelTexel(panel, p), 0);
+      vec4 change = vec4(0.0);
+      for (int d = 0; d < 4; d++) {
+        ivec2 offset = d == 0 ? ivec2(1, 0) : d == 1 ? ivec2(-1, 0) : d == 2 ? ivec2(0, 1) : ivec2(0, -1);
+        vec4 n;
+        for (int j = 0; j < 4; j++) {
+          n[j] = dot(vec2(offset), E[pack * 4 + j]);
+        }
+        vec4 fn = texelFetch(tex, panelTexel(panel, p + offset), 0);
+        change -= max(n, vec4(0.0)) * f + min(n, vec4(0.0)) * fn;
+      }
+      return max(f + DT * C / uH * change, vec4(1e-12));
+    }`;
+
+    const FS_PASS_B1 = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uPop0;
+    uniform sampler2D uPop1;
+    uniform sampler2D uPop2;
+    uniform sampler2D uPop3;
+    layout(location=0) out vec4 o0;
+    layout(location=1) out vec4 o1;
+    layout(location=2) out vec4 o2;
+    layout(location=3) out vec4 o3;
+    ${TRANSPORT_HELPER}
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+      o0 = advectPack(uPop0, panel, p, 0);
+      o1 = advectPack(uPop1, panel, p, 1);
+      o2 = advectPack(uPop2, panel, p, 2);
+      o3 = advectPack(uPop3, panel, p, 3);
+    }`;
+
+    const FS_PASS_B2 = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uPop4;
+    uniform sampler2D uPop5;
+    layout(location=0) out vec4 o4;
+    layout(location=1) out vec4 o5;
+    ${TRANSPORT_HELPER}
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+      o4 = advectPack(uPop4, panel, p, 4);
+      o5 = advectPack(uPop5, panel, p, 5);
+    }`;
+
+    // =========================================================================
+    // PASS B3: Stress Divergence + External Momentum Probe Force Fit (Newton)
+    // =========================================================================
+    const FS_PASS_B3 = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uBPop0;
+    uniform sampler2D uBPop1;
+    uniform sampler2D uBPop2;
+    uniform sampler2D uBPop3;
+    uniform sampler2D uBPop4;
+    uniform sampler2D uBPop5;
+    uniform sampler2D uStateCurr;
+
+    uniform float uPulse;
+    uniform int uPokePanel;
+    uniform vec2 uPokePos;
+    uniform vec2 uPokeVel;
+
+    out vec4 outFit;
+
+    float advected[24];
+
+    vec3 stress(int panel, ivec2 p) {
+      vec4 s = texelFetch(uStateCurr, panelTexel(panel, p), 0);
+      float binding = 8.0 * (uDensity - 1.0) * s.x;
+      return vec3(binding + s.x * s.y, binding - s.x * s.y, s.x * s.z);
+    }
+
+    void weighted(vec2 beta, out vec2 mean, out vec3 cov, out float logZ) {
+      float peak = -1e20;
+      for (int k = 0; k < 24; k++) peak = max(peak, dot(beta, E[k]));
+      float z = 0.0;
+      mean = vec2(0.0);
+      vec3 m2 = vec3(0.0);
+      for (int k = 0; k < 24; k++) {
+        vec2 e = E[k];
+        float w = advected[k] * exp(dot(beta, e) - peak);
+        z += w;
+        mean += w * e;
+        m2 += w * vec3(e.x * e.x, e.y * e.y, e.x * e.y);
+      }
+      mean /= max(z, 1e-20);
+      cov = m2 / max(z, 1e-20) - vec3(mean.x * mean.x, mean.y * mean.y, mean.x * mean.y);
+      logZ = peak + log(max(z, 1e-20));
+    }
+
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+
+      vec4 p0 = texelFetch(uBPop0, fc, 0);
+      vec4 p1 = texelFetch(uBPop1, fc, 0);
+      vec4 p2 = texelFetch(uBPop2, fc, 0);
+      vec4 p3 = texelFetch(uBPop3, fc, 0);
+      vec4 p4 = texelFetch(uBPop4, fc, 0);
+      vec4 p5 = texelFetch(uBPop5, fc, 0);
+
+      for (int j = 0; j < 4; j++) {
+        advected[     j] = p0[j];
+        advected[ 4 + j] = p1[j];
+        advected[ 8 + j] = p2[j];
+        advected[12 + j] = p3[j];
+        advected[16 + j] = p4[j];
+        advected[20 + j] = p5[j];
+      }
+
+      float rho = 0.0;
+      vec2 mean = vec2(0.0);
+      for (int k = 0; k < 24; k++) {
+        rho += advected[k];
+        mean += advected[k] * E[k];
+      }
+      mean /= max(rho, 1e-12);
+
+      vec3 dx = (stress(panel, p + ivec2(1, 0)) - stress(panel, p - ivec2(1, 0))) / (2.0 * uH);
+      vec3 dy = (stress(panel, p + ivec2(0, 1)) - stress(panel, p - ivec2(0, 1))) / (2.0 * uH);
+      vec2 impulse = DT * vec2(dx.x + dy.z, dx.z + dy.y) / (C * max(rho, 1e-8));
+
+      vec2 pos = (vec2(p) + 0.5) * uH;
+      if (uPulse > 0.5) {
+        if (panel == 0) {
+          // Gaussian momentum packet aimed into the wide left/bottom-left funnel mouth
+          vec2 d = pos - vec2(17.5, 25.0);
+          float packet = exp(-dot(d, d) / 14.0);
+          impulse += packet * vec2(0.19, 0.11);
+        } else {
+          // Momentum packet hitting the 14-arc circle from the left
+          vec2 d = pos - vec2(7.0, 32.0);
+          float packet = exp(-dot(d, d) / 14.0);
+          impulse += packet * vec2(0.22, 0.0);
+        }
+      }
+
+      if (uPokePanel == panel) {
+        vec2 d = pos - uPokePos;
+        float packet = exp(-dot(d, d) / 10.0);
+        impulse += packet * uPokeVel;
+      }
+
+      vec2 target = mean + impulse;
+      float tLen = length(target);
+      if (tLen > 0.92) target *= 0.92 / tLen;
+
+      vec2 beta = vec2(0.0);
+      vec2 v;
+      vec3 cov;
+      float lz;
+      weighted(beta, v, cov, lz);
+      float err = length(v - target);
+
+      for (int it = 0; it < 12; it++) {
+        if (err < 2e-7) break;
+        float det = cov.x * cov.y - cov.z * cov.z;
+        if (det < 1e-12) break;
+        vec2 r = v - target;
+        vec2 change = vec2(cov.y * r.x - cov.z * r.y, cov.x * r.y - cov.z * r.x) / det;
+        float stepScale = 1.0;
+        bool ok = false;
+        for (int line = 0; line < 8; line++) {
+          vec2 nv; vec3 nc; float nl;
+          weighted(beta - stepScale * change, nv, nc, nl);
+          float ne = length(nv - target);
+          if (ne < err) {
+            beta -= stepScale * change;
+            v = nv; cov = nc; lz = nl; err = ne;
+            ok = true;
+            break;
+          }
+          stepScale *= 0.5;
+        }
+        if (!ok) break;
+      }
+
+      outFit = vec4(beta, lz - log(max(rho, 1e-12)), err);
+    }`;
+
+    // =========================================================================
+    // PASS C: Nematic Alignment Equilibrium Fit (2 MRT)
+    // =========================================================================
+    const FS_PASS_C = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uBPop0;
+    uniform sampler2D uBPop1;
+    uniform sampler2D uBPop2;
+    uniform sampler2D uBPop3;
+    uniform sampler2D uBPop4;
+    uniform sampler2D uBPop5;
+    uniform sampler2D uBFit;
+    uniform sampler2D uStateCurr;
+    uniform float uEdge;
+
+    layout(location=0) out vec4 outFit0;
+    layout(location=1) out vec4 outFit1;
+
+    void targetMoments(vec2 beta, vec2 axis, out vec2 mean, out vec3 cov, out float logZ) {
+      float peak = -1e30;
+      for (int k = 0; k < 24; k++) {
+        peak = max(peak, dot(beta, E[k]) + dot(axis, Q[k]));
+      }
+      float z = 0.0;
+      mean = vec2(0.0);
+      vec3 second = vec3(0.0);
+      for (int k = 0; k < 24; k++) {
+        float w = exp(dot(beta, E[k]) + dot(axis, Q[k]) - peak);
+        z += w;
+        mean += w * E[k];
+        second += w * vec3(E[k].x * E[k].x, E[k].y * E[k].y, E[k].x * E[k].y);
+      }
+      mean /= z;
+      cov = second / z - vec3(mean.x * mean.x, mean.y * mean.y, mean.x * mean.y);
+      logZ = peak + log(z);
+    }
+
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      int panel = fc.x / uN;
+      ivec2 p = ivec2(fc.x - panel * uN, fc.y);
+
+      vec4 fit = texelFetch(uBFit, fc, 0);
+      vec4 packs[6];
+      packs[0] = texelFetch(uBPop0, fc, 0);
+      packs[1] = texelFetch(uBPop1, fc, 0);
+      packs[2] = texelFetch(uBPop2, fc, 0);
+      packs[3] = texelFetch(uBPop3, fc, 0);
+      packs[4] = texelFetch(uBPop4, fc, 0);
+      packs[5] = texelFetch(uBPop5, fc, 0);
+
+      float rho = 0.0;
+      vec2 j = vec2(0.0);
+      vec2 axis = vec2(0.0);
+      for (int k = 0; k < 6; k++) {
+        for (int m = 0; m < 4; m++) {
+          int n = 4 * k + m;
+          float a = packs[k][m] * exp(dot(fit.xy, E[n]) - fit.z);
+          rho += a;
+          j += a * E[n];
+          axis += a * Q[n];
+        }
+      }
+      j /= max(rho, 1e-12);
+      axis /= max(rho, 1e-12);
+
+      vec4 stC = texelFetch(uStateCurr, fc, 0);
+      vec2 grad = vec2(
+        texelFetch(uStateCurr, panelTexel(panel, p + ivec2(1, 0)), 0).x -
+        texelFetch(uStateCurr, panelTexel(panel, p - ivec2(1, 0)), 0).x,
+        texelFetch(uStateCurr, panelTexel(panel, p + ivec2(0, 1)), 0).x -
+        texelFetch(uStateCurr, panelTexel(panel, p - ivec2(0, 1)), 0).x
+      ) / (2.0 * uH);
+      float edge = clamp(2.0 * uH * length(grad), 0.0, 1.0);
+      float strength = uAlignment + (uEdge > 0.5 ? edge * (2.0 * stC.w - 1.0) : 0.0);
+      axis *= strength;
+
+      vec2 beta = 2.0 * j;
+      vec2 mean;
+      vec3 cov;
+      float logZ;
+      targetMoments(beta, axis, mean, cov, logZ);
+      float error = length(mean - j);
+
+      for (int it = 0; it < 12; it++) {
+        if (error < 3e-7) break;
+        float det = cov.x * cov.y - cov.z * cov.z;
+        if (det < 1e-14) break;
+        vec2 r = mean - j;
+        vec2 change = vec2(cov.y * r.x - cov.z * r.y, cov.x * r.y - cov.z * r.x) / det;
+        float stepScale = 1.0;
+        bool accepted = false;
+        for (int line = 0; line < 8; line++) {
+          vec2 nm; vec3 nc; float nl;
+          targetMoments(beta - stepScale * change, axis, nm, nc, nl);
+          float ne = length(nm - j);
+          if (ne < error) {
+            beta -= stepScale * change;
+            mean = nm; cov = nc; logZ = nl; error = ne;
+            accepted = true;
+            break;
+          }
+          stepScale *= 0.5;
+        }
+        if (!accepted) break;
+      }
+
+      float fraction = error < 2e-6 ? 1.0 - exp(-DT * 8.0 * rho) : 0.0;
+      outFit0 = vec4(beta, axis);
+      outFit1 = vec4(rho, logZ, fraction, error);
+    }`;
+
+    // =========================================================================
+    // PASS D1 & D2: Apply Force + Relax Toward Nematic Equilibrium
+    // =========================================================================
+    const RELAX_HELPER = `
+    vec4 relaxPack(sampler2D bTex, ivec2 fc, int pack, vec4 bFit, vec4 cFit0, vec4 cFit1) {
+      vec4 a = texelFetch(bTex, fc, 0);
+      vec4 o;
+      for (int j = 0; j < 4; j++) {
+        int k = 4 * pack + j;
+        float f = a[j] * exp(dot(bFit.xy, E[k]) - bFit.z);
+        float target = cFit1.x * exp(dot(cFit0.xy, E[k]) + dot(cFit0.zw, Q[k]) - cFit1.y);
+        o[j] = mix(f, target, cFit1.z);
+      }
+      return o;
+    }`;
+
+    const FS_PASS_D1 = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uBPop0;
+    uniform sampler2D uBPop1;
+    uniform sampler2D uBPop2;
+    uniform sampler2D uBPop3;
+    uniform sampler2D uBFit;
+    uniform sampler2D uCFit0;
+    uniform sampler2D uCFit1;
+    layout(location=0) out vec4 o0;
+    layout(location=1) out vec4 o1;
+    layout(location=2) out vec4 o2;
+    layout(location=3) out vec4 o3;
+    ${RELAX_HELPER}
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      vec4 bf = texelFetch(uBFit, fc, 0);
+      vec4 c0 = texelFetch(uCFit0, fc, 0);
+      vec4 c1 = texelFetch(uCFit1, fc, 0);
+      o0 = relaxPack(uBPop0, fc, 0, bf, c0, c1);
+      o1 = relaxPack(uBPop1, fc, 1, bf, c0, c1);
+      o2 = relaxPack(uBPop2, fc, 2, bf, c0, c1);
+      o3 = relaxPack(uBPop3, fc, 3, bf, c0, c1);
+    }`;
+
+    const FS_PASS_D2 = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uBPop4;
+    uniform sampler2D uBPop5;
+    uniform sampler2D uBFit;
+    uniform sampler2D uCFit0;
+    uniform sampler2D uCFit1;
+    layout(location=0) out vec4 o4;
+    layout(location=1) out vec4 o5;
+    ${RELAX_HELPER}
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      vec4 bf = texelFetch(uBFit, fc, 0);
+      vec4 c0 = texelFetch(uCFit0, fc, 0);
+      vec4 c1 = texelFetch(uCFit1, fc, 0);
+      o4 = relaxPack(uBPop4, fc, 4, bf, c0, c1);
+      o5 = relaxPack(uBPop5, fc, 5, bf, c0, c1);
+    }`;
+
+    // =========================================================================
+    // PASS D3: Cache Macroscopic Moments (rho, v, |Q|) and Nematic Axis (Q)
+    // =========================================================================
+    const FS_PASS_D3 = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uPop0;
+    uniform sampler2D uPop1;
+    uniform sampler2D uPop2;
+    uniform sampler2D uPop3;
+    uniform sampler2D uPop4;
+    uniform sampler2D uPop5;
+    layout(location=0) out vec4 outMom;
+    layout(location=1) out vec4 outAxis;
+    void main() {
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      vec4 packs[6];
+      packs[0] = texelFetch(uPop0, fc, 0);
+      packs[1] = texelFetch(uPop1, fc, 0);
+      packs[2] = texelFetch(uPop2, fc, 0);
+      packs[3] = texelFetch(uPop3, fc, 0);
+      packs[4] = texelFetch(uPop4, fc, 0);
+      packs[5] = texelFetch(uPop5, fc, 0);
+
+      float rho = 0.0;
+      vec2 mean = vec2(0.0);
+      vec2 axis = vec2(0.0);
+      for (int k = 0; k < 6; k++) {
+        for (int j = 0; j < 4; j++) {
+          int n = 4 * k + j;
+          float f = packs[k][j];
+          rho += f;
+          mean += f * E[n];
+          axis += f * Q[n];
+        }
+      }
+      mean /= max(rho, 1e-12);
+      axis /= max(rho, 1e-12);
+      outMom = vec4(rho, C * mean, length(axis));
+      outAxis = vec4(axis, 0.0, 0.0);
+    }`;
+
+    // =========================================================================
+    // DISPLAY SHADER (Faithful to fXySRz.json Image Pass, adapted to 2 Panels)
+    // =========================================================================
+    const FS_IMAGE = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uState;
+    uniform sampler2D uMom;
+    uniform sampler2D uAxis;
+    uniform vec2 uCanvas;
+    uniform float uView;
+    uniform float uArrows;
+    uniform float uBars;
+    uniform float uViewSpan;
+
+    out vec4 fragColor;
+
+    vec4 readState(int panel, ivec2 p) {
+      return texelFetch(uState, panelTexel(panel, p), 0);
+    }
+    vec4 readMom(int panel, ivec2 p) {
+      return texelFetch(uMom, panelTexel(panel, p), 0);
+    }
+    vec4 readAxis(int panel, ivec2 p) {
+      return texelFetch(uAxis, panelTexel(panel, p), 0);
+    }
+    vec4 sampleMom(int panel, vec2 p) {
+      vec2 x = p / uH - 0.5;
+      ivec2 i = ivec2(floor(x));
+      vec2 t = fract(x);
+      return mix(
+        mix(readMom(panel, i), readMom(panel, i + ivec2(1, 0)), t.x),
+        mix(readMom(panel, i + ivec2(0, 1)), readMom(panel, i + ivec2(1, 1)), t.x),
+        t.y
+      );
+    }
+    vec4 sampleState(int panel, vec2 p) {
+      vec2 x = p / uH - 0.5;
+      ivec2 i = ivec2(floor(x));
+      vec2 t = fract(x);
+      return mix(
+        mix(readState(panel, i), readState(panel, i + ivec2(1, 0)), t.x),
+        mix(readState(panel, i + ivec2(0, 1)), readState(panel, i + ivec2(1, 1)), t.x),
+        t.y
+      );
+    }
+    float seg(vec2 p, vec2 a, vec2 b) {
+      vec2 d = b - a;
+      return length(p - a - d * clamp(dot(p - a, d) / max(dot(d, d), 1e-9), 0.0, 1.0));
+    }
+
+    void main() {
+      vec2 frag = gl_FragCoord.xy;
+      float panelWidth = uCanvas.x * 0.5;
+      int panel = frag.x < panelWidth ? 0 : 1;
+      vec2 localFrag = vec2(frag.x - float(panel) * panelWidth, frag.y);
+
+      float scale = min(panelWidth / uViewSpan, uCanvas.y / uViewSpan);
+      vec2 p = (localFrag - 0.5 * vec2(panelWidth, uCanvas.y)) / scale + vec2(WORLD * 0.5);
+      float aa = 1.0 / scale;
+
+      if (any(lessThan(p, vec2(0.0))) || any(greaterThanEqual(p, vec2(WORLD)))) {
+        fragColor = vec4(0.035, 0.065, 0.065, 1.0);
+        return;
+      }
+
+      vec4 m = sampleMom(panel, p);
+      vec4 s = sampleState(panel, p);
+
+      vec3 colour = vec3(22.0, 151.0, 104.0) / 255.0;
+      float excess = m.x - (1.0 + (uDensity - 1.0) * s.x);
+
+      if (uView < 0.5) {
+        colour = mix(
+          colour,
+          excess < 0.0 ? vec3(0.08, 0.30, 0.80) : vec3(0.92, 0.24, 0.13),
+          clamp(abs(excess) * 2.5, 0.0, 1.0)
+        );
+        colour = mix(colour, vec3(0.69, 0.78, 0.64), 0.48 * s.x);
+      } else if (uView < 1.5) {
+        colour = mix(vec3(0.025, 0.14, 0.16), vec3(0.63, 0.76, 0.61), s.x);
+      } else if (uView < 2.5) {
+        colour = mix(vec3(0.025, 0.15, 0.17), vec3(0.94, 0.54, 0.18), clamp(length(s.yz) * s.x / 6.0, 0.0, 1.0));
+      } else {
+        // Edge coherence view (w), dimmed outside structure/edges
+        vec3 cohCol = mix(vec3(0.88, 0.25, 0.22), vec3(0.24, 0.86, 0.68), s.w);
+        colour = mix(vec3(0.03, 0.12, 0.14), cohCol, clamp(s.x * 1.3 + 0.12, 0.0, 1.0));
+      }
+
+      // Lattice overlays (1.5-unit lattice for crisp readability across 56x56 view)
+      float cellStep = 1.4;
+      vec2 anchor = (floor(p / cellStep) + 0.5) * cellStep;
+      vec2 local = (p - anchor) / cellStep;
+      float aaCell = aa / cellStep;
+
+      vec2 q = readAxis(panel, ivec2(anchor / uH)).xy;
+      float order = length(q);
+      if (uBars > 0.5 && order > 0.025) {
+        float a = 0.5 * atan(q.y, q.x);
+        vec2 d = 0.42 * min(order * 2.0, 1.0) * vec2(cos(a), sin(a));
+        float l = seg(local, -d, d);
+        colour = mix(colour, vec3(0.97, 0.98, 0.88), 1.0 - smoothstep(0.024, 0.024 + aaCell, l));
+      }
+
+      vec2 v = sampleMom(panel, anchor).yz / C;
+      float speed = length(v) * C;
+      if (uArrows > 0.5 && speed > 0.012) {
+        vec2 u = normalize(v);
+        vec2 w = vec2(-u.y, u.x);
+        float len = min(0.88, 2.6 * speed);
+        vec2 tip = 0.5 * len * u;
+        vec2 tail = -tip;
+        float h = min(0.18, 0.32 * len);
+        float d = min(
+          seg(local, tail, tip),
+          min(seg(local, tip, tip - h * u + 0.5 * h * w), seg(local, tip, tip - h * u - 0.5 * h * w))
+        );
+        colour = mix(colour, vec3(0.018, 0.09, 0.085), 1.0 - smoothstep(0.021, 0.021 + aaCell, d));
+      }
+
+      // Center divider between the two panels
+      if (abs(frag.x - panelWidth) < 1.0) {
+        colour = vec3(0.28, 0.42, 0.35);
+      }
+
+      fragColor = vec4(colour, 1.0);
+    }`;
+
+    // =========================================================================
+    // WebGL2 Helpers
+    // =========================================================================
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(s);
+        gl.deleteShader(s);
+        throw new Error(log);
+      }
+      return s;
+    }
+
+    function createProgram(fsSrc, name) {
+      try {
+        const vs = compileShader(gl.VERTEX_SHADER, VS_SRC);
+        const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(prog));
+        }
+        const uniforms = {};
+        const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+        for (let i = 0; i < count; i++) {
+          const info = gl.getActiveUniform(prog, i);
+          uniforms[info.name] = gl.getUniformLocation(prog, info.name);
+        }
+        return { prog, uniforms };
+      } catch (err) {
+        throw new Error(`Shader "${name}" failed:\n${err.message}`);
+      }
+    }
+
+    function createFloatTexture(w, h) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, texInternalFormat, w, h, 0, gl.RGBA, texType, null);
+      return tex;
+    }
+
+    function createFBO(textures) {
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      const attachments = [];
+      for (let i = 0; i < textures.length; i++) {
+        const att = gl.COLOR_ATTACHMENT0 + i;
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_2D, textures[i], 0);
+        attachments.push(att);
+      }
+      gl.drawBuffers(attachments);
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        throw new Error(`Framebuffer incomplete (status 0x${status.toString(16)})`);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return fbo;
+    }
+
+    function bindTex(unit, tex, loc) {
+      if (loc === undefined || loc === null) return;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(loc, unit);
+    }
+
+    // Compile all programs
+    let progs;
+    try {
+      progs = {
+        initA: createProgram(FS_INIT_A, 'initA'),
+        initD1: createProgram(FS_INIT_D1, 'initD1'),
+        initD2: createProgram(FS_INIT_D2, 'initD2'),
+        passA: createProgram(FS_PASS_A, 'passA'),
+        passB1: createProgram(FS_PASS_B1, 'passB1'),
+        passB2: createProgram(FS_PASS_B2, 'passB2'),
+        passB3: createProgram(FS_PASS_B3, 'passB3'),
+        passC: createProgram(FS_PASS_C, 'passC'),
+        passD1: createProgram(FS_PASS_D1, 'passD1'),
+        passD2: createProgram(FS_PASS_D2, 'passD2'),
+        passD3: createProgram(FS_PASS_D3, 'passD3'),
+        image: createProgram(FS_IMAGE, 'image'),
+      };
+    } catch (e) {
+      showError(e.message);
+      return;
+    }
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+
+    // =========================================================================
+    // Texture & FBO Allocation (for 2 panels side-by-side: 2*N x N)
+    // =========================================================================
+    let res = null;
+    let cur = 0; // ping-pong index for stateA and D
+
+    function destroyResources() {
+      if (!res) return;
+      for (const t of res.allTextures) gl.deleteTexture(t);
+      for (const f of res.allFBOs) gl.deleteFramebuffer(f);
+      res = null;
+    }
+
+    function allocateResources(N) {
+      destroyResources();
+      const W = 2 * N;
+      const H = N;
+      const allTextures = [];
+      const allFBOs = [];
+      const mkTex = () => { const t = createFloatTexture(W, H); allTextures.push(t); return t; };
+      const mkFBO = (arr) => { const f = createFBO(arr); allFBOs.push(f); return f; };
+
+      const stateA = [mkTex(), mkTex()];
+      const fboA = [mkFBO([stateA[0]]), mkFBO([stateA[1]])];
+
+      const popD = [
+        [mkTex(), mkTex(), mkTex(), mkTex(), mkTex(), mkTex()],
+        [mkTex(), mkTex(), mkTex(), mkTex(), mkTex(), mkTex()],
+      ];
+      const fboD1 = [mkFBO(popD[0].slice(0, 4)), mkFBO(popD[1].slice(0, 4))];
+      const fboD2 = [mkFBO(popD[0].slice(4, 6)), mkFBO(popD[1].slice(4, 6))];
+
+      const momD = [mkTex(), mkTex()];
+      const axisD = [mkTex(), mkTex()];
+      const fboD3 = [mkFBO([momD[0], axisD[0]]), mkFBO([momD[1], axisD[1]])];
+
+      const popB = [mkTex(), mkTex(), mkTex(), mkTex(), mkTex(), mkTex()];
+      const fboB1 = mkFBO(popB.slice(0, 4));
+      const fboB2 = mkFBO(popB.slice(4, 6));
+      const fitB = mkTex();
+      const fboB3 = mkFBO([fitB]);
+
+      const fitC0 = mkTex();
+      const fitC1 = mkTex();
+      const fboC = mkFBO([fitC0, fitC1]);
+
+      res = {
+        N, W, H, allTextures, allFBOs,
+        stateA, fboA,
+        popD, fboD1, fboD2,
+        momD, axisD, fboD3,
+        popB, fboB1, fboB2, fitB, fboB3,
+        fitC0, fitC1, fboC,
+      };
+    }
+
+    function setCommonUniforms(p) {
+      const u = p.uniforms;
+      if (u.uN !== undefined) gl.uniform1i(u.uN, res.N);
+      if (u.uH !== undefined) gl.uniform1f(u.uH, WORLD_SIZE / res.N);
+    }
+
+    function setGeomUniforms(p) {
+      setCommonUniforms(p);
+      const u = p.uniforms;
+      gl.uniform1i(u.uAlignMode, config.alignMode);
+      gl.uniform1f(u.uFunnelAngleRad, config.funnelAngle * Math.PI / 180.0);
+      gl.uniform1f(u.uThroatGap, config.throatGap);
+      gl.uniform1i(u.uVaneCount, config.vaneCount);
+      gl.uniform1f(u.uVaneTiltRad, config.vaneTilt * Math.PI / 180.0);
+    }
+
+    function drawFullscreen(fbo, w, h) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, w, h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    function resetSimulation() {
+      if (!res || res.N !== config.N) {
+        allocateResources(config.N);
+      }
+      cur = 0;
+      frameCount = 0;
+      pendingPulse = false;
+
+      // Initialize State A[0]
+      gl.useProgram(progs.initA.prog);
+      setGeomUniforms(progs.initA);
+      drawFullscreen(res.fboA[cur], res.W, res.H);
+
+      // Initialize Pop D[0] (packs 0..5)
+      gl.useProgram(progs.initD1.prog);
+      setGeomUniforms(progs.initD1);
+      drawFullscreen(res.fboD1[cur], res.W, res.H);
+
+      gl.useProgram(progs.initD2.prog);
+      setGeomUniforms(progs.initD2);
+      drawFullscreen(res.fboD2[cur], res.W, res.H);
+
+      // Compute initial cached moments D_mom[0], D_axis[0]
+      gl.useProgram(progs.passD3.prog);
+      setCommonUniforms(progs.passD3);
+      for (let k = 0; k < 6; k++) bindTex(k, res.popD[cur][k], progs.passD3.uniforms[`uPop${k}`]);
+      drawFullscreen(res.fboD3[cur], res.W, res.H);
+
+      updateReadout();
+    }
+
+    function stepSimulation() {
+      const prev = cur;
+      const next = 1 - cur;
+      const edgeFlag = config.responsiveEdge ? 1.0 : 0.0;
+
+      // 1. Buffer A: update structure, elastic stress, edge coherence
+      {
+        const p = progs.passA;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        gl.uniform1f(p.uniforms.uEdge, edgeFlag);
+        bindTex(0, res.stateA[prev], p.uniforms.uStatePrev);
+        bindTex(1, res.momD[prev], p.uniforms.uMomPrev);
+        for (let k = 0; k < 6; k++) bindTex(2 + k, res.popD[prev][k], p.uniforms[`uPop${k}`]);
+        drawFullscreen(res.fboA[next], res.W, res.H);
+      }
+
+      // 2. Buffer B1 & B2: upwind transport of all 6 directional packs
+      {
+        const p = progs.passB1;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        for (let k = 0; k < 4; k++) bindTex(k, res.popD[prev][k], p.uniforms[`uPop${k}`]);
+        drawFullscreen(res.fboB1, res.W, res.H);
+      }
+      {
+        const p = progs.passB2;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        bindTex(0, res.popD[prev][4], p.uniforms.uPop4);
+        bindTex(1, res.popD[prev][5], p.uniforms.uPop5);
+        drawFullscreen(res.fboB2, res.W, res.H);
+      }
+
+      // 3. Buffer B3: stress divergence + external momentum impulse Newton fit
+      {
+        const p = progs.passB3;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        for (let k = 0; k < 6; k++) bindTex(k, res.popB[k], p.uniforms[`uBPop${k}`]);
+        bindTex(6, res.stateA[next], p.uniforms.uStateCurr);
+        gl.uniform1f(p.uniforms.uPulse, pendingPulse ? 1.0 : 0.0);
+        if (poke.active) {
+          gl.uniform1i(p.uniforms.uPokePanel, poke.panel);
+          gl.uniform2f(p.uniforms.uPokePos, poke.x, poke.y);
+          gl.uniform2f(p.uniforms.uPokeVel, poke.vx, poke.vy);
+        } else {
+          gl.uniform1i(p.uniforms.uPokePanel, -1);
+          gl.uniform2f(p.uniforms.uPokePos, 0.0, 0.0);
+          gl.uniform2f(p.uniforms.uPokeVel, 0.0, 0.0);
+        }
+        drawFullscreen(res.fboB3, res.W, res.H);
+        pendingPulse = false;
+        poke.vx *= 0.45;
+        poke.vy *= 0.45;
+        if (Math.hypot(poke.vx, poke.vy) < 1e-4) poke.active = false;
+      }
+
+      // 4. Buffer C: nematic alignment equilibrium fit
+      {
+        const p = progs.passC;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        gl.uniform1f(p.uniforms.uEdge, edgeFlag);
+        for (let k = 0; k < 6; k++) bindTex(k, res.popB[k], p.uniforms[`uBPop${k}`]);
+        bindTex(6, res.fitB, p.uniforms.uBFit);
+        bindTex(7, res.stateA[next], p.uniforms.uStateCurr);
+        drawFullscreen(res.fboC, res.W, res.H);
+      }
+
+      // 5. Buffer D1 & D2: force application & alignment relaxation
+      {
+        const p = progs.passD1;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        for (let k = 0; k < 4; k++) bindTex(k, res.popB[k], p.uniforms[`uBPop${k}`]);
+        bindTex(4, res.fitB, p.uniforms.uBFit);
+        bindTex(5, res.fitC0, p.uniforms.uCFit0);
+        bindTex(6, res.fitC1, p.uniforms.uCFit1);
+        drawFullscreen(res.fboD1[next], res.W, res.H);
+      }
+      {
+        const p = progs.passD2;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        bindTex(0, res.popB[4], p.uniforms.uBPop4);
+        bindTex(1, res.popB[5], p.uniforms.uBPop5);
+        bindTex(2, res.fitB, p.uniforms.uBFit);
+        bindTex(3, res.fitC0, p.uniforms.uCFit0);
+        bindTex(4, res.fitC1, p.uniforms.uCFit1);
+        drawFullscreen(res.fboD2[next], res.W, res.H);
+      }
+
+      // 6. Buffer D3: cache macroscopic moments & alignment axis
+      {
+        const p = progs.passD3;
+        gl.useProgram(p.prog);
+        setCommonUniforms(p);
+        for (let k = 0; k < 6; k++) bindTex(k, res.popD[next][k], p.uniforms[`uPop${k}`]);
+        drawFullscreen(res.fboD3[next], res.W, res.H);
+      }
+
+      cur = next;
+      frameCount++;
+    }
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(2, Math.floor(rect.width * dpr));
+      const h = Math.max(2, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+    }
+
+    function renderDisplay() {
+      resizeCanvas();
+      const p = progs.image;
+      gl.useProgram(p.prog);
+      setCommonUniforms(p);
+      bindTex(0, res.stateA[cur], p.uniforms.uState);
+      bindTex(1, res.momD[cur], p.uniforms.uMom);
+      bindTex(2, res.axisD[cur], p.uniforms.uAxis);
+      gl.uniform2f(p.uniforms.uCanvas, canvas.width, canvas.height);
+      gl.uniform1f(p.uniforms.uView, config.view);
+      gl.uniform1f(p.uniforms.uArrows, config.arrows ? 1.0 : 0.0);
+      gl.uniform1f(p.uniforms.uBars, config.bars ? 1.0 : 0.0);
+      gl.uniform1f(p.uniforms.uViewSpan, VIEW_SPAN);
+      drawFullscreen(null, canvas.width, canvas.height);
+    }
+
+    function updateReadout() {
+      statFrame.textContent = `frame ${frameCount}`;
+      statTime.textContent = `t = ${(frameCount * DT).toFixed(3)}`;
+    }
+
+    // =========================================================================
+    // Interactive Pointer Probe (Momentum-Only Impulse)
+    // =========================================================================
+    let dragging = false;
+    let lastWorld = null;
+
+    function clientToWorld(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const xCss = clientX - rect.left;
+      const yCss = rect.height - (clientY - rect.top); // GL bottom-left origin
+      const panelWidth = rect.width * 0.5;
+      const panel = xCss < panelWidth ? 0 : 1;
+      const localX = xCss - panel * panelWidth;
+      const scale = Math.min(panelWidth / VIEW_SPAN, rect.height / VIEW_SPAN);
+      const wx = (localX - 0.5 * panelWidth) / scale + WORLD_SIZE * 0.5;
+      const wy = (yCss - 0.5 * rect.height) / scale + WORLD_SIZE * 0.5;
+      return { panel, x: wx, y: wy };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      dragging = true;
+      lastWorld = clientToWorld(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging || !lastWorld) return;
+      const now = clientToWorld(e.clientX, e.clientY);
+      if (now.panel === lastWorld.panel) {
+        const dx = now.x - lastWorld.x;
+        const dy = now.y - lastWorld.y;
+        const mag = Math.hypot(dx, dy);
+        if (mag > 0.05) {
+          const capped = Math.min(mag * 0.06, 0.22);
+          poke = {
+            active: true,
+            panel: now.panel,
+            x: now.x,
+            y: now.y,
+            vx: (dx / mag) * capped,
+            vy: (dy / mag) * capped,
+          };
+        }
+      }
+      lastWorld = now;
+    });
+
+    const endDrag = () => { dragging = false; lastWorld = null; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // =========================================================================
+    // UI Wiring
+    // =========================================================================
+    const btnPlay = document.getElementById('btn-play');
+    btnPlay.addEventListener('click', () => {
+      config.running = !config.running;
+      btnPlay.textContent = config.running ? 'Pause' : 'Play';
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      config.running = false;
+      btnPlay.textContent = 'Play';
+      stepSimulation();
+      renderDisplay();
+      updateReadout();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetSimulation();
+      renderDisplay();
+    });
+
+    document.getElementById('btn-pulse').addEventListener('click', () => {
+      pendingPulse = true;
+      if (!config.running) {
+        stepSimulation();
+        renderDisplay();
+        updateReadout();
+      }
+    });
+
+    document.getElementById('sel-view').addEventListener('change', (e) => {
+      config.view = Number(e.target.value);
+      renderDisplay();
+    });
+
+    document.getElementById('sel-speed').addEventListener('change', (e) => {
+      config.speed = Number(e.target.value);
+    });
+
+    document.getElementById('sel-grid').addEventListener('change', (e) => {
+      config.N = Number(e.target.value);
+      resetSimulation();
+      renderDisplay();
+    });
+
+    document.getElementById('sel-align').addEventListener('change', (e) => {
+      config.alignMode = Number(e.target.value);
+      resetSimulation();
+      renderDisplay();
+    });
+
+    document.getElementById('chk-edge').addEventListener('change', (e) => {
+      config.responsiveEdge = e.target.checked;
+    });
+
+    document.getElementById('chk-arrows').addEventListener('change', (e) => {
+      config.arrows = e.target.checked;
+      renderDisplay();
+    });
+
+    document.getElementById('chk-bars').addEventListener('change', (e) => {
+      config.bars = e.target.checked;
+      renderDisplay();
+    });
+
+    const rngFunnel = document.getElementById('rng-funnel-angle');
+    const valFunnel = document.getElementById('val-funnel-angle');
+    rngFunnel.addEventListener('input', () => {
+      config.funnelAngle = Number(rngFunnel.value);
+      valFunnel.textContent = `${config.funnelAngle}°`;
+      resetSimulation();
+      renderDisplay();
+    });
+
+    const rngThroat = document.getElementById('rng-throat');
+    const valThroat = document.getElementById('val-throat');
+    rngThroat.addEventListener('input', () => {
+      config.throatGap = Number(rngThroat.value);
+      valThroat.textContent = config.throatGap.toFixed(1);
+      resetSimulation();
+      renderDisplay();
+    });
+
+    const rngVanes = document.getElementById('rng-vanes');
+    const valVanes = document.getElementById('val-vanes');
+    rngVanes.addEventListener('input', () => {
+      config.vaneCount = Number(rngVanes.value);
+      valVanes.textContent = `${config.vaneCount}`;
+      labelRing.textContent = `2 · Full Circle Formation (${config.vaneCount} Arcs)`;
+      resetSimulation();
+      renderDisplay();
+    });
+
+    const rngTilt = document.getElementById('rng-tilt');
+    const valTilt = document.getElementById('val-tilt');
+    rngTilt.addEventListener('input', () => {
+      config.vaneTilt = Number(rngTilt.value);
+      valTilt.textContent = `${config.vaneTilt}°`;
+      resetSimulation();
+      renderDisplay();
+    });
+
+    window.addEventListener('resize', renderDisplay);
+    window.addEventListener('themechange', renderDisplay);
+
+    // =========================================================================
+    // Main Loop
+    // =========================================================================
+    resetSimulation();
+    renderDisplay();
+
+    let fpsFrames = 0;
+    let fpsLast = performance.now();
+
+    function loop(now) {
+      if (config.running) {
+        for (let i = 0; i < config.speed; i++) {
+          stepSimulation();
+        }
+        renderDisplay();
+        updateReadout();
+      }
+      fpsFrames++;
+      if (now - fpsLast >= 500) {
+        const fps = (fpsFrames * 1000) / (now - fpsLast);
+        statFps.textContent = `${fps.toFixed(0)} fps`;
+        fpsFrames = 0;
+        fpsLast = now;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

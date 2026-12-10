@@ -30,6 +30,7 @@ Rather than imposing fixed solid collision walls, the shells and arcs are **made
 1. **Circle Ring** — `6–20` hollow spherical-cap shells arranged around a ring with adjustable radius, cap depth, shell size, and four twist modes: *Progressive radial*, *Helical cant (around tangent spine)*, *Uniform radial*, and *Progressive in-plane*.
 2. **Trefoil / Spiral Knot** — Up to `32` shells spaced evenly by true 3D arc length along closed $(p, q)$ torus knots — **Trefoil Knot (2, 3)**, **Spiral Torus (1, 1)**, **Double/Triple Spiral**, and **Cinquefoil (2, 5)** — with every shell opening forward along the knot's 3D tangent.
 3. **2-Shell Funnel** — A zoomed-in non-parallel pair of 3D shells forming a curved converging channel with adjustable funnel angle, relative twist, and throat gap.
+4. **Single Shell** — One isolated 3D spherical-cap shell centered at the origin with adjustable radius, wall thickness, cap depth, and tilt/orientation presets (`Dome ↑`, `Mouth ←`, `Mouth →`, `Bowl ↑`) for testing single-shell self-organization and concave vs. convex wave interaction.
 
 ### 3D Visualization Modes
 - **Density / Pressure** (relative to local reference $\rho_{\text{ref}} = 1 + (\rho_{\text{shell}} - 1)\phi$, plus amber softened edges)

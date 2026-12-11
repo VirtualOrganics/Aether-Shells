@@ -479,46 +479,6 @@
             Uniform medium
           </label>
         </div>
-
-        <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
-          <div class="font-medium text-[var(--foreground)]">Face-Blind Growth / Crumble</div>
-          <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]" title="Allen-Cahn / Barkley-style interface migration rate (0 = off). 100% face-blind: curvature tension + local pressure & coherence decide direction.">
-            <span>Migration rate (γ)</span>
-            <span class="flex items-center gap-2">
-              <input id="rng-growth" type="range" min="0.0" max="4.0" step="0.1" value="0.0" class="w-24" />
-              <span id="val-growth" class="font-mono tabular-nums w-10 text-right text-[var(--foreground)]">0.0</span>
-            </span>
-          </label>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
-            <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]" title="How strongly red pressure excess (ρ - ρ_ref) favors growth vs. blue depletion favors crumble">
-              <span>k_ρ (press)</span>
-              <span class="flex items-center gap-1">
-                <input id="rng-grow-rho" type="range" min="0.0" max="1.2" step="0.05" value="0.45" class="w-16" />
-                <span id="val-grow-rho" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.45</span>
-              </span>
-            </label>
-
-            <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]" title="How strongly edge coherence excess (w - w̄) favors growth vs. disrupted refractory wake favors crumble">
-              <span>k_w (coher)</span>
-              <span class="flex items-center gap-1">
-                <input id="rng-grow-w" type="range" min="0.0" max="1.2" step="0.05" value="0.45" class="w-16" />
-                <span id="val-grow-w" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.45</span>
-              </span>
-            </label>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
-            <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer" title="Conserved Allen-Cahn Lagrange multiplier: shifts threshold globally to keep total shell volume V ≈ V₀">
-              <input id="chk-massbal" type="checkbox" class="accent-[var(--primary)]" />
-              Mass balance
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer" title="Face-blind nematic gate (even in ∇φ): allows growth/crumble on faces while suppressing Barkley curl-out at open rims">
-              <input id="chk-rimguard" type="checkbox" class="accent-[var(--primary)]" />
-              Nematic rim guard
-            </label>
-          </div>
-        </div>
       </div>
 
     </div>
@@ -605,11 +565,6 @@
       stiffness: 18.0,
       responsiveEdge: true,
       uniformMedium: false,
-      growthRate: 0.0,
-      growRhoGain: 0.45,
-      growWGain: 0.45,
-      massBalance: false,
-      rimGuard: false,
       sliceMode: 3,       // Hidden (Volume only)
       sliceOffset: 0.0,
       sectionOnly: false,
@@ -1188,12 +1143,6 @@
     uniform float uCohesion;
     uniform float uWearRate;
     uniform float uShearMod;
-    uniform float uGrowthRate;
-    uniform float uGrowRhoGain;
-    uniform float uGrowWGain;
-    uniform float uMeanEdgeW;
-    uniform float uVolErr;
-    uniform int   uRimGuard;
 
     layout(location=0) out vec4 outA0;
     layout(location=1) out vec4 outA1;
@@ -1319,43 +1268,6 @@
         float support = clamp(0.4 + 0.6 * coherence, 0.0, 1.0) * clamp(0.5 + 3.0 * orderS, 0.0, 1.0);
         float heal = DT * uCohesion * 3.2 * support * phi * (1.0 - phi) * (phi - 0.42);
         phi = clamp(phi + heal, 0.0, 1.0);
-      }
-
-      // Face-blind Allen-Cahn / Barkley-style interface growth & crumble:
-      // Curvature tension (D * lapPhi) competes directly against local pressure excess (rho - rhoRef)
-      // and Responsive Edge coherence excess (w - meanEdgeW), with ZERO convex/concave hard-coding.
-      if (uGrowthRate > 1e-4) {
-        float phiC = texelFetch(uA0Prev, vc, 0).x;
-        float lapPhi = (
-          readA0(p + ivec3(1, 0, 0)).x + readA0(p - ivec3(1, 0, 0)).x +
-          readA0(p + ivec3(0, 1, 0)).x + readA0(p - ivec3(0, 1, 0)).x +
-          readA0(p + ivec3(0, 0, 1)).x + readA0(p - ivec3(0, 0, 1)).x - 6.0 * phiC
-        ) / (uH * uH);
-
-        float rhoRef = 1.0 + (uDensity - 1.0) * phi;
-        float rhoEx  = clamp(m.x - rhoRef, -0.8, 0.8);
-        float wEx    = coherence - uMeanEdgeW;
-        float phiTh  = clamp(0.5 + 1.8 * uVolErr - uGrowRhoGain * rhoEx - uGrowWGain * wEx, 0.08, 0.92);
-
-        float rimGate = 1.0;
-        if (uRimGuard == 1) {
-          float gLen = length(gradPhi);
-          float qNorm = sqrt(max(0.0, 1.5 * tensorDot(q, q)));
-          if (gLen > 1e-4 && qNorm > 0.01) {
-            vec3 gHat = gradPhi / gLen;
-            float alignProj = dot(gHat, q * gHat) / qNorm;
-            if (uAlignMode == 0) {
-              rimGate = smoothstep(0.28, -0.08, alignProj);
-            } else if (uAlignMode == 1) {
-              rimGate = smoothstep(-0.12, 0.24, alignProj);
-            }
-          }
-        }
-
-        float D = min(0.45, 0.08 * uH * uH / (DT * max(uGrowthRate, 1e-4)));
-        float R = 4.0;
-        float dPhi = DT * uGrowthRate * rimGate * (D * lapPhi + R * phi * (1.0 - phi) * (phi - phiTh));
-        phi = clamp(phi + dPhi, 0.0, 1.0);
       }
 
       outA0 = vec4(phi, coherence, s[0][0], s[1][1]);
@@ -2437,13 +2349,6 @@
         gl.uniform1f(p.uniforms.uCohesion, config.cohesion);
         gl.uniform1f(p.uniforms.uWearRate, config.wearRate);
         gl.uniform1f(p.uniforms.uShearMod, config.stiffness);
-        gl.uniform1f(p.uniforms.uGrowthRate, config.growthRate);
-        gl.uniform1f(p.uniforms.uGrowRhoGain, config.growRhoGain);
-        gl.uniform1f(p.uniforms.uGrowWGain, config.growWGain);
-        gl.uniform1f(p.uniforms.uMeanEdgeW, metrics.meanEdgeW);
-        gl.uniform1f(p.uniforms.uVolErr, config.massBalance ? metrics.volErr : 0.0);
-        gl.uniform1i(p.uniforms.uRimGuard, config.rimGuard ? 1 : 0);
-        if (p.uniforms.uAlignMode !== undefined) gl.uniform1i(p.uniforms.uAlignMode, config.alignMode);
         bindTex(0, res.A0[prev], p.uniforms.uA0Prev);
         bindTex(1, res.A1[prev], p.uniforms.uA1Prev);
         bindTex(2, res.AHat0, p.uniforms.uAHat0);
@@ -2943,28 +2848,6 @@
     });
     document.getElementById('chk-uniform').addEventListener('change', (e) => {
       config.uniformMedium = e.target.checked; resetSimulation(); renderDisplay();
-    });
-
-    const rngGrowth = document.getElementById('rng-growth');
-    const valGrowth = document.getElementById('val-growth');
-    rngGrowth.addEventListener('input', () => {
-      config.growthRate = Number(rngGrowth.value); valGrowth.textContent = config.growthRate.toFixed(1);
-    });
-    const rngGrowRho = document.getElementById('rng-grow-rho');
-    const valGrowRho = document.getElementById('val-grow-rho');
-    rngGrowRho.addEventListener('input', () => {
-      config.growRhoGain = Number(rngGrowRho.value); valGrowRho.textContent = config.growRhoGain.toFixed(2);
-    });
-    const rngGrowW = document.getElementById('rng-grow-w');
-    const valGrowW = document.getElementById('val-grow-w');
-    rngGrowW.addEventListener('input', () => {
-      config.growWGain = Number(rngGrowW.value); valGrowW.textContent = config.growWGain.toFixed(2);
-    });
-    document.getElementById('chk-massbal').addEventListener('change', (e) => {
-      config.massBalance = e.target.checked;
-    });
-    document.getElementById('chk-rimguard').addEventListener('change', (e) => {
-      config.rimGuard = e.target.checked;
     });
 
     window.addEventListener('resize', renderDisplay);

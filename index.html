@@ -134,6 +134,18 @@
       <div class="relative w-full aspect-[16/10] max-h-[540px] bg-black">
         <canvas id="glcanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
       </div>
+      <!-- Live Geometry & COM Telemetry -->
+      <div class="px-3 py-1.5 border-t border-[var(--border)] bg-[var(--content)] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span id="stat-com" title="Center-of-mass shift Δr = r_cm(t) - r_cm(0) in world units">COM Δr: (+0.00, +0.00, +0.00)</span>
+          <span id="stat-dome" class="font-medium text-[var(--foreground)]" title="Signed shift along Single Shell dome axis: + = dome-first, - = mouth-first">Dome axis: —</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span id="stat-vol" title="Total condensed shell volume V(t) / V(0)">Vol: 100.0%</span>
+          <span id="stat-rg" title="Radius of gyration Rg(t) / Rg(0): >1 ballooning/flattening, <1 shrinking/curling">Rg: 1.00×</span>
+          <span id="stat-meanw" title="Mean Responsive Edge coherence w̄ across shell interfaces">Edge w̄: 1.00</span>
+        </div>
+      </div>
       <!-- Legend -->
       <div class="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
         <div id="legend-items" class="flex flex-wrap items-center gap-3"></div>
@@ -467,6 +479,46 @@
             Uniform medium
           </label>
         </div>
+
+        <div class="pt-2 border-t border-[var(--border)] space-y-1.5">
+          <div class="font-medium text-[var(--foreground)]">Face-Blind Growth / Crumble</div>
+          <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]" title="Allen-Cahn / Barkley-style interface migration rate (0 = off). 100% face-blind: curvature tension + local pressure & coherence decide direction.">
+            <span>Migration rate (γ)</span>
+            <span class="flex items-center gap-2">
+              <input id="rng-growth" type="range" min="0.0" max="4.0" step="0.1" value="0.0" class="w-24" />
+              <span id="val-growth" class="font-mono tabular-nums w-10 text-right text-[var(--foreground)]">0.0</span>
+            </span>
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
+            <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]" title="How strongly red pressure excess (ρ - ρ_ref) favors growth vs. blue depletion favors crumble">
+              <span>k_ρ (press)</span>
+              <span class="flex items-center gap-1">
+                <input id="rng-grow-rho" type="range" min="0.0" max="1.2" step="0.05" value="0.45" class="w-16" />
+                <span id="val-grow-rho" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.45</span>
+              </span>
+            </label>
+
+            <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]" title="How strongly edge coherence excess (w - w̄) favors growth vs. disrupted refractory wake favors crumble">
+              <span>k_w (coher)</span>
+              <span class="flex items-center gap-1">
+                <input id="rng-grow-w" type="range" min="0.0" max="1.2" step="0.05" value="0.45" class="w-16" />
+                <span id="val-grow-w" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.45</span>
+              </span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
+            <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer" title="Conserved Allen-Cahn Lagrange multiplier: shifts threshold globally to keep total shell volume V ≈ V₀">
+              <input id="chk-massbal" type="checkbox" class="accent-[var(--primary)]" />
+              Mass balance
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer" title="Face-blind nematic gate (even in ∇φ): allows growth/crumble on faces while suppressing Barkley curl-out at open rims">
+              <input id="chk-rimguard" type="checkbox" class="accent-[var(--primary)]" />
+              Nematic rim guard
+            </label>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -481,6 +533,11 @@
     const statFps = document.getElementById('stat-fps');
     const statBackend = document.getElementById('stat-backend');
     const viewportTitle = document.getElementById('viewport-title');
+    const statCom = document.getElementById('stat-com');
+    const statDome = document.getElementById('stat-dome');
+    const statVol = document.getElementById('stat-vol');
+    const statRg = document.getElementById('stat-rg');
+    const statMeanW = document.getElementById('stat-meanw');
 
     function showError(msg) {
       errorBox.textContent = msg;
@@ -548,6 +605,11 @@
       stiffness: 18.0,
       responsiveEdge: true,
       uniformMedium: false,
+      growthRate: 0.0,
+      growRhoGain: 0.45,
+      growWGain: 0.45,
+      massBalance: false,
+      rimGuard: false,
       sliceMode: 3,       // Hidden (Volume only)
       sliceOffset: 0.0,
       sectionOnly: false,
@@ -561,6 +623,17 @@
     const camera = { yaw: 0.28, pitch: 0.18, dist: 1.68 };
     let frameCount = 0;
     let pendingWaveMode = 0; // 0 = none, 1 = Test 1A directional push wave, 2 = Test 1B zero-momentum standing wave
+
+    const metrics = {
+      initVol: 1.0,
+      initCm: [0, 0, 0],
+      initRg: 1.0,
+      vol: 1.0,
+      cm: [0, 0, 0],
+      rg: 1.0,
+      meanEdgeW: 1.0,
+      volErr: 0.0,
+    };
 
     // Precomputed exact arc-length-spaced Torus Knot / Spiral shell poses (up to 32 shells)
     const MAX_KNOT = 32;
@@ -1115,6 +1188,12 @@
     uniform float uCohesion;
     uniform float uWearRate;
     uniform float uShearMod;
+    uniform float uGrowthRate;
+    uniform float uGrowRhoGain;
+    uniform float uGrowWGain;
+    uniform float uMeanEdgeW;
+    uniform float uVolErr;
+    uniform int   uRimGuard;
 
     layout(location=0) out vec4 outA0;
     layout(location=1) out vec4 outA1;
@@ -1240,6 +1319,43 @@
         float support = clamp(0.4 + 0.6 * coherence, 0.0, 1.0) * clamp(0.5 + 3.0 * orderS, 0.0, 1.0);
         float heal = DT * uCohesion * 3.2 * support * phi * (1.0 - phi) * (phi - 0.42);
         phi = clamp(phi + heal, 0.0, 1.0);
+      }
+
+      // Face-blind Allen-Cahn / Barkley-style interface growth & crumble:
+      // Curvature tension (D * lapPhi) competes directly against local pressure excess (rho - rhoRef)
+      // and Responsive Edge coherence excess (w - meanEdgeW), with ZERO convex/concave hard-coding.
+      if (uGrowthRate > 1e-4) {
+        float phiC = texelFetch(uA0Prev, vc, 0).x;
+        float lapPhi = (
+          readA0(p + ivec3(1, 0, 0)).x + readA0(p - ivec3(1, 0, 0)).x +
+          readA0(p + ivec3(0, 1, 0)).x + readA0(p - ivec3(0, 1, 0)).x +
+          readA0(p + ivec3(0, 0, 1)).x + readA0(p - ivec3(0, 0, 1)).x - 6.0 * phiC
+        ) / (uH * uH);
+
+        float rhoRef = 1.0 + (uDensity - 1.0) * phi;
+        float rhoEx  = clamp(m.x - rhoRef, -0.8, 0.8);
+        float wEx    = coherence - uMeanEdgeW;
+        float phiTh  = clamp(0.5 + 1.8 * uVolErr - uGrowRhoGain * rhoEx - uGrowWGain * wEx, 0.08, 0.92);
+
+        float rimGate = 1.0;
+        if (uRimGuard == 1) {
+          float gLen = length(gradPhi);
+          float qNorm = sqrt(max(0.0, 1.5 * tensorDot(q, q)));
+          if (gLen > 1e-4 && qNorm > 0.01) {
+            vec3 gHat = gradPhi / gLen;
+            float alignProj = dot(gHat, q * gHat) / qNorm;
+            if (uAlignMode == 0) {
+              rimGate = smoothstep(0.28, -0.08, alignProj);
+            } else if (uAlignMode == 1) {
+              rimGate = smoothstep(-0.12, 0.24, alignProj);
+            }
+          }
+        }
+
+        float D = min(0.45, 0.08 * uH * uH / (DT * max(uGrowthRate, 1e-4)));
+        float R = 4.0;
+        float dPhi = DT * uGrowthRate * rimGate * (D * lapPhi + R * phi * (1.0 - phi) * (phi - phiTh));
+        phi = clamp(phi + dPhi, 0.0, 1.0);
       }
 
       outA0 = vec4(phi, coherence, s[0][0], s[1][1]);
@@ -1550,6 +1666,52 @@
       outQ0   = vec4(q[0][0], q[1][1], q[0][1], q[0][2]);
       outQ1   = vec4(q[1][2], rho, a0.x, a0.y);
       outMisc = vec4(curlMag, helicity, stressMag, orderS);
+    }`;
+
+    // =========================================================================
+    // GPU SLICE REDUCTION: Exact 3D Volume, Center of Mass, Rg & Mean Edge w
+    // =========================================================================
+    const FS_REDUCE = `#version 300 es
+    ${COMMON_GLSL}
+    uniform sampler2D uA0Curr;
+    layout(location=0) out vec4 outSum0; // (sumPhi, sumPhiX, sumPhiY, sumPhiZ) / N^2
+    layout(location=1) out vec4 outSum1; // (sumPhiR2 / world^2, sumEdgeW, sumEdge, 0.0) / N^2
+
+    void main() {
+      ivec2 tile = ivec2(gl_FragCoord.xy);
+      int z = tile.y * uTilesX + tile.x;
+      if (z >= uN) {
+        outSum0 = vec4(0.0);
+        outSum1 = vec4(0.0);
+        return;
+      }
+      vec4 s0 = vec4(0.0);
+      vec4 s1 = vec4(0.0);
+      float pz = (float(z) + 0.5) * uH - uWorld * 0.5;
+      int ox = tile.x * uN;
+      int oy = tile.y * uN;
+      float invW2 = 1.0 / max(uWorld * uWorld, 1.0);
+      for (int y = 0; y < 48; y++) {
+        if (y >= uN) break;
+        float py = (float(y) + 0.5) * uH - uWorld * 0.5;
+        for (int x = 0; x < 48; x++) {
+          if (x >= uN) break;
+          vec4 a0 = texelFetch(uA0Curr, ivec2(ox + x, oy + y), 0);
+          float phi = clamp(a0.x, 0.0, 1.0);
+          float w = clamp(a0.y, 0.0, 1.0);
+          float px = (float(x) + 0.5) * uH - uWorld * 0.5;
+          vec3 pos = vec3(px, py, pz);
+          s0.x += phi;
+          s0.yzw += phi * pos;
+          s1.x += phi * dot(pos, pos) * invW2;
+          float edgeMask = 4.0 * phi * (1.0 - phi);
+          s1.y += edgeMask * w;
+          s1.z += edgeMask;
+        }
+      }
+      float invSlice = 1.0 / float(uN * uN);
+      outSum0 = s0 * invSlice;
+      outSum1 = s1 * invSlice;
     }`;
 
     // =========================================================================
@@ -1983,6 +2145,7 @@
         passC: createProgram(FS_PASS_C, 'passC'),
         passDPop: createProgram(FS_PASS_DPOP, 'passDPop'),
         passDMom: createProgram(FS_PASS_DMOM, 'passDMom'),
+        reduce: createProgram(FS_REDUCE, 'reduce'),
         image: createProgram(FS_IMAGE, 'image'),
       };
     } catch (e) {
@@ -2046,6 +2209,12 @@
       const C2 = mkTex(atlasW, atlasH);
       const fboC = mkFBO([C0, C1, C2]);
 
+      const Reduce0 = mkTex(layout.tilesX, layout.tilesY);
+      const Reduce1 = mkTex(layout.tilesX, layout.tilesY);
+      const fboReduce = mkFBO([Reduce0, Reduce1]);
+      const reduceBuf0 = new Float32Array(layout.tilesX * layout.tilesY * 4);
+      const reduceBuf1 = new Float32Array(layout.tilesX * layout.tilesY * 4);
+
       res = {
         N: layout.N, tilesX: layout.tilesX, tilesY: layout.tilesY,
         atlasW, atlasH, popW, popH,
@@ -2055,6 +2224,7 @@
         DMom, DQ0, DQ1, DMisc, fboDMom,
         BPop, fboBPop, BFit, fboBFit,
         C0, C1, C2, fboC,
+        Reduce0, Reduce1, fboReduce, reduceBuf0, reduceBuf1,
       };
     }
 
@@ -2154,8 +2324,92 @@
       bindTex(3, res.DMom[1 - cur], progs.passDMom.uniforms.uDMomPrev);
       drawFullscreen(res.fboDMom[cur], res.atlasW, res.atlasH);
 
+      measureShellMetrics(true);
       updateHeaderSummary();
       updateReadout();
+    }
+
+    function measureShellMetrics(isInit) {
+      if (!res) return;
+      const p = progs.reduce;
+      gl.useProgram(p.prog);
+      setGridUniforms(p);
+      bindTex(0, res.A0[cur], p.uniforms.uA0Curr);
+      drawFullscreen(res.fboReduce, res.tilesX, res.tilesY);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, res.fboReduce);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.readPixels(0, 0, res.tilesX, res.tilesY, gl.RGBA, gl.FLOAT, res.reduceBuf0);
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      gl.readPixels(0, 0, res.tilesX, res.tilesY, gl.RGBA, gl.FLOAT, res.reduceBuf1);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+      const nTiles = res.tilesX * res.tilesY;
+      let sumPhi = 0, sumX = 0, sumY = 0, sumZ = 0;
+      let sumR2 = 0, sumEW = 0, sumE = 0;
+      for (let i = 0; i < nTiles; i++) {
+        const k = i * 4;
+        sumPhi += res.reduceBuf0[k + 0];
+        sumX   += res.reduceBuf0[k + 1];
+        sumY   += res.reduceBuf0[k + 2];
+        sumZ   += res.reduceBuf0[k + 3];
+        sumR2  += res.reduceBuf1[k + 0];
+        sumEW  += res.reduceBuf1[k + 1];
+        sumE   += res.reduceBuf1[k + 2];
+      }
+
+      const safePhi = Math.max(sumPhi, 1e-8);
+      const cmx = sumX / safePhi;
+      const cmy = sumY / safePhi;
+      const cmz = sumZ / safePhi;
+      const meanR2 = (sumR2 / safePhi) * config.world * config.world;
+      const rg = Math.sqrt(Math.max(0, meanR2 - (cmx * cmx + cmy * cmy + cmz * cmz)));
+      const meanW = sumE > 1e-7 ? (sumEW / sumE) : 1.0;
+
+      metrics.vol = sumPhi;
+      metrics.cm = [cmx, cmy, cmz];
+      metrics.rg = rg;
+      metrics.meanEdgeW = meanW;
+
+      if (isInit) {
+        metrics.initVol = Math.max(sumPhi, 1e-8);
+        metrics.initCm = [cmx, cmy, cmz];
+        metrics.initRg = Math.max(rg, 1e-6);
+        metrics.volErr = 0.0;
+      } else {
+        metrics.volErr = Math.max(-0.5, Math.min(0.5, (sumPhi - metrics.initVol) / metrics.initVol));
+      }
+      updateTelemetryUI();
+    }
+
+    function updateTelemetryUI() {
+      const dx = metrics.cm[0] - metrics.initCm[0];
+      const dy = metrics.cm[1] - metrics.initCm[1];
+      const dz = metrics.cm[2] - metrics.initCm[2];
+      const fmtS = (v) => (v >= 0 ? '+' : '') + v.toFixed(2);
+      statCom.textContent = `COM Δr: (${fmtS(dx)}, ${fmtS(dy)}, ${fmtS(dz)})`;
+
+      if (config.formation === 3) {
+        const tiltRad = config.singleTiltDeg * Math.PI / 180.0;
+        // mouthDir = (sin, -cos, 0) => domeDir = -mouthDir = (-sin, cos, 0)
+        const domeX = -Math.sin(tiltRad);
+        const domeY =  Math.cos(tiltRad);
+        const dDome = dx * domeX + dy * domeY;
+        const tag = dDome > 0.05 ? 'Dome-first →' : (dDome < -0.05 ? '← Mouth-first' : 'neutral');
+        statDome.textContent = `Dome axis: ${fmtS(dDome)} (${tag})`;
+        statDome.style.color = dDome > 0.05 ? '#34d399' : (dDome < -0.05 ? '#fbbf24' : 'var(--foreground)');
+      } else {
+        const mag = Math.hypot(dx, dy, dz);
+        statDome.textContent = `|Δr|: ${mag.toFixed(2)}`;
+        statDome.style.color = 'var(--foreground)';
+      }
+
+      const volPct = (metrics.vol / metrics.initVol) * 100.0;
+      const rgRatio = metrics.rg / metrics.initRg;
+      statVol.textContent = `Vol: ${volPct.toFixed(1)}%`;
+      statRg.textContent = `Rg: ${rgRatio.toFixed(2)}×`;
+      statMeanW.textContent = `Edge w̄: ${metrics.meanEdgeW.toFixed(2)}`;
     }
 
     function stepSimulation() {
@@ -2183,6 +2437,13 @@
         gl.uniform1f(p.uniforms.uCohesion, config.cohesion);
         gl.uniform1f(p.uniforms.uWearRate, config.wearRate);
         gl.uniform1f(p.uniforms.uShearMod, config.stiffness);
+        gl.uniform1f(p.uniforms.uGrowthRate, config.growthRate);
+        gl.uniform1f(p.uniforms.uGrowRhoGain, config.growRhoGain);
+        gl.uniform1f(p.uniforms.uGrowWGain, config.growWGain);
+        gl.uniform1f(p.uniforms.uMeanEdgeW, metrics.meanEdgeW);
+        gl.uniform1f(p.uniforms.uVolErr, config.massBalance ? metrics.volErr : 0.0);
+        gl.uniform1i(p.uniforms.uRimGuard, config.rimGuard ? 1 : 0);
+        if (p.uniforms.uAlignMode !== undefined) gl.uniform1i(p.uniforms.uAlignMode, config.alignMode);
         bindTex(0, res.A0[prev], p.uniforms.uA0Prev);
         bindTex(1, res.A1[prev], p.uniforms.uA1Prev);
         bindTex(2, res.AHat0, p.uniforms.uAHat0);
@@ -2390,6 +2651,7 @@
       config.running = false;
       btnPlay.textContent = 'Play';
       stepSimulation();
+      measureShellMetrics(false);
       renderDisplay();
       updateReadout();
     });
@@ -2401,6 +2663,7 @@
       pendingWaveMode = mode;
       if (!config.running) {
         stepSimulation();
+        measureShellMetrics(false);
         renderDisplay();
         updateReadout();
       }
@@ -2682,6 +2945,28 @@
       config.uniformMedium = e.target.checked; resetSimulation(); renderDisplay();
     });
 
+    const rngGrowth = document.getElementById('rng-growth');
+    const valGrowth = document.getElementById('val-growth');
+    rngGrowth.addEventListener('input', () => {
+      config.growthRate = Number(rngGrowth.value); valGrowth.textContent = config.growthRate.toFixed(1);
+    });
+    const rngGrowRho = document.getElementById('rng-grow-rho');
+    const valGrowRho = document.getElementById('val-grow-rho');
+    rngGrowRho.addEventListener('input', () => {
+      config.growRhoGain = Number(rngGrowRho.value); valGrowRho.textContent = config.growRhoGain.toFixed(2);
+    });
+    const rngGrowW = document.getElementById('rng-grow-w');
+    const valGrowW = document.getElementById('val-grow-w');
+    rngGrowW.addEventListener('input', () => {
+      config.growWGain = Number(rngGrowW.value); valGrowW.textContent = config.growWGain.toFixed(2);
+    });
+    document.getElementById('chk-massbal').addEventListener('change', (e) => {
+      config.massBalance = e.target.checked;
+    });
+    document.getElementById('chk-rimguard').addEventListener('change', (e) => {
+      config.rimGuard = e.target.checked;
+    });
+
     window.addEventListener('resize', renderDisplay);
     window.addEventListener('themechange', renderDisplay);
 
@@ -2706,6 +2991,7 @@
         for (let i = 0; i < config.speed; i++) {
           stepSimulation();
         }
+        measureShellMetrics(false);
         updateReadout();
       }
       if (config.running || (config.autoRotate && !config.sectionOnly)) {

@@ -427,39 +427,47 @@
           </span>
         </label>
 
-        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]" title="Higher outer BGK ω lowers outer viscosity so waves propagate cleanly">
-          <span>Outer ω (low visc)</span>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]" title="Uniform BGK collision rate ω (fXySRz / NXVXzh default = 8; lower = longer C=4 beam free path)">
+          <span>BGK rate (ω)</span>
           <span class="flex items-center gap-2">
-            <input id="rng-omega" type="range" min="8" max="40" step="2" value="24" class="w-24" />
-            <span id="val-omega" class="font-mono tabular-nums w-10 text-right text-[var(--foreground)]">24</span>
+            <input id="rng-omega" type="range" min="4" max="32" step="1" value="8" class="w-24" />
+            <span id="val-omega" class="font-mono tabular-nums w-10 text-right text-[var(--foreground)]">8</span>
           </span>
         </label>
 
-        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]" title="Internal bulk stiffness raises shell acoustic impedance (c_s,in stays strictly below C = 4)">
-          <span>Shell K_bulk (<span id="val-cs">c_s=3.21</span>)</span>
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]" title="Optional internal bulk stiffness (fXySRz / NXVXzh default = 0.0; >0 opposes red/blue density contrast)">
+          <span>Shell K_bulk (<span id="val-cs">c_s=2.31</span>)</span>
           <span class="flex items-center gap-2">
-            <input id="rng-bulkk" type="range" min="0.0" max="7.5" step="0.5" value="5.0" class="w-20" />
-            <span id="val-bulkk" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">5.0</span>
+            <input id="rng-bulkk" type="range" min="0.0" max="7.5" step="0.5" value="0.0" class="w-20" />
+            <span id="val-bulkk" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.0</span>
           </span>
         </label>
 
         <div class="pt-1 border-t border-[var(--border)] grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
-          <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]">
-            <span>Cohesion</span>
+          <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]" title="Local edge condensation from overpressure (ρ > ρ_ref) × agreement × (1 + compression), completing fXySRz Buffer A">
+            <span>Regrowth</span>
             <span class="flex items-center gap-1">
-              <input id="rng-cohesion" type="range" min="0.0" max="2.0" step="0.05" value="0.0" class="w-16" />
-              <span id="val-cohesion" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.00</span>
+              <input id="rng-regrowth" type="range" min="0.0" max="4.0" step="0.1" value="0.0" class="w-16" />
+              <span id="val-regrowth" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.0</span>
             </span>
           </label>
 
-          <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]">
+          <label class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]" title="Erosion on stressed / disrupted edges (fXySRz / NXVXzh default = 1.0×)">
             <span>Wear</span>
             <span class="flex items-center gap-1">
-              <input id="rng-wear" type="range" min="0.0" max="3.0" step="0.1" value="0.0" class="w-16" />
-              <span id="val-wear" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">0.0×</span>
+              <input id="rng-wear" type="range" min="0.0" max="3.0" step="0.1" value="1.0" class="w-16" />
+              <span id="val-wear" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">1.0×</span>
             </span>
           </label>
         </div>
+
+        <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Cohesion</span>
+          <span class="flex items-center gap-2">
+            <input id="rng-cohesion" type="range" min="0.0" max="2.0" step="0.05" value="0.0" class="w-24" />
+            <span id="val-cohesion" class="font-mono tabular-nums w-10 text-right text-[var(--foreground)]">0.00</span>
+          </span>
+        </label>
 
         <label class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
           <span>Shear stiffness</span>
@@ -558,10 +566,11 @@
       useMacCormack: 1,
       density: 2.0,
       order: 0.15,
-      omegaOut: 24.0,
-      bulkK: 5.0,
+      omegaOut: 8.0,
+      bulkK: 0.0,
+      regrowth: 0.0,
       cohesion: 0.0,
-      wearRate: 0.0,
+      wearRate: 1.0,
       stiffness: 18.0,
       responsiveEdge: true,
       uniformMedium: false,
@@ -1140,6 +1149,7 @@
 
     uniform int   uResponsiveEdge;
     uniform int   uUseMacCormack;
+    uniform float uRegrowth;
     uniform float uCohesion;
     uniform float uWearRate;
     uniform float uShearMod;
@@ -1213,6 +1223,8 @@
       mat3 strain = traceless(0.5 * (gradV + transpose(gradV)));
       mat3 spin = 0.5 * (gradV - transpose(gradV));
       float shear = sqrt(2.0 * tensorDot(strain, strain));
+      float compression = max(0.0, -gradV[0][0] - gradV[1][1] - gradV[2][2]);
+      float agreement = 0.0;
       mat3 q = readQ(p);
 
       if (uResponsiveEdge == 1 && edge > 1e-5) {
@@ -1238,9 +1250,8 @@
           }
         }
         incoming /= max(amount, 1e-12);
-        float agreement = clamp(tensorDot(incoming, q) / (max(sqrt(tensorDot(q, q)), 0.024495) * (0.81649658 * uOrder)), 0.0, 1.0);
+        agreement = clamp(tensorDot(incoming, q) / (max(sqrt(tensorDot(q, q)), 0.024495) * (0.81649658 * uOrder)), 0.0, 1.0);
         float packed = clamp((m.x - 1.0) / max(uDensity - 1.0, 0.1), 0.0, 1.0);
-        float compression = max(0.0, -gradV[0][0] - gradV[1][1] - gradV[2][2]);
         float reinforce = 2.0 * packed * agreement * (1.0 + compression);
         float disrupt = 2.0 * (1.0 - agreement) * (1.0 + compression) + shear;
         float rate = reinforce + disrupt;
@@ -1261,6 +1272,16 @@
       float edgeWear = uResponsiveEdge == 1 ? 0.30 * edge * (1.0 - coherence) * shear : 0.0;
       float wear = DT * uWearRate * (0.10 * excess + edgeWear) * phi;
       phi = max(0.0, phi - wear);
+
+      // Completing fXySRz Buffer A's missing regrowth half using the exact same local edge signals:
+      // overpressure above local reference density x directional agreement x (1 + compression).
+      if (uRegrowth > 1e-4 && edge > 1e-5) {
+        float rhoRef = 1.0 + (uDensity - 1.0) * phi;
+        float overpack = max(0.0, m.x - rhoRef) / max(uDensity - 1.0, 0.1);
+        float agreeSignal = uResponsiveEdge == 1 ? agreement : 1.0;
+        float condense = DT * uRegrowth * 2.0 * edge * overpack * agreeSignal * (1.0 + compression) * (1.0 - phi);
+        phi = min(1.0, phi + condense);
+      }
 
       // Cohesion: interface self-healing where coherence & local alignment support the compact phase
       if (uCohesion > 1e-4) {
@@ -1473,11 +1494,8 @@
       }
       vec3 beta; float logZ, error;
       fitMean(mean, beta, logZ, error);
-      // Higher omega_out => lower outer viscosity (waves propagate cleanly);
-      // higher omega inside shell => short mean free path (opaque to ballistic leakage).
-      float omegaIn = max(uOmegaOut * 2.0, 36.0);
-      float omega = mix(uOmegaOut, omegaIn, a0.x) * rho;
-      float fraction = error < 2e-6 ? 1.0 - exp(-DT * omega) : 0.0;
+      // Authentic fXySRz / NXVXzh uniform relaxation: omega = uOmegaOut * rho (default uOmegaOut = 8.0)
+      float fraction = error < 2e-6 ? 1.0 - exp(-DT * uOmegaOut * rho) : 0.0;
 
       outC0 = vec4(beta, rho);
       outC1 = vec4(q[0][0], q[1][1], q[0][1], q[0][2]);
@@ -2346,6 +2364,7 @@
         setGridUniforms(p);
         gl.uniform1i(p.uniforms.uResponsiveEdge, reFlag);
         gl.uniform1i(p.uniforms.uUseMacCormack, config.useMacCormack);
+        gl.uniform1f(p.uniforms.uRegrowth, config.regrowth);
         gl.uniform1f(p.uniforms.uCohesion, config.cohesion);
         gl.uniform1f(p.uniforms.uWearRate, config.wearRate);
         gl.uniform1f(p.uniforms.uShearMod, config.stiffness);
@@ -2822,6 +2841,11 @@
       valCs.textContent = `c_s=${Math.sqrt(16 / 3 + config.bulkK).toFixed(2)}`;
     });
 
+    const rngRegrowth = document.getElementById('rng-regrowth');
+    const valRegrowth = document.getElementById('val-regrowth');
+    rngRegrowth.addEventListener('input', () => {
+      config.regrowth = Number(rngRegrowth.value); valRegrowth.textContent = config.regrowth.toFixed(1);
+    });
     const rngCohesion = document.getElementById('rng-cohesion');
     const valCohesion = document.getElementById('val-cohesion');
     rngCohesion.addEventListener('input', () => {
